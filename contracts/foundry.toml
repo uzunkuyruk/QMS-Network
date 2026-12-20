@@ -32,5 +32,5 @@ runs = 4096
 [rpc_endpoints]
 qms_testnet = "https://rpc.testnet.qms.finance"
 
-[etherscan]
-qms_testnet = { key = "blockscout", chain = 19480, url = "https://testnet.qmsscan.io/api/" }
+# Contract verification on QMS Blockscout (forge does not know chain 19480 by name, so pass flags):
+#   forge verify-contract <addr> <Contract> --verifier blockscout --verifier-url https://testnet.qmsscan.io/api/
