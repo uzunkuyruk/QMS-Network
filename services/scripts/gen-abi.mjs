@@ -8,5 +8,6 @@ for (const n of names) {
   const j = JSON.parse(readFileSync(new URL(`../../contracts/out/${n}.sol/${n}.json`, import.meta.url)));
   out += `export const ${n}Abi = ${JSON.stringify(j.abi)} as const;\n`;
 }
-writeFileSync(new URL('../src/abi.ts', import.meta.url), out);
-console.log(`wrote src/abi.ts (${names.length} contracts)`);
+// The services and the web app share the same generated ABIs.
+for (const target of ['../src/abi.ts', '../../app/src/abi.ts']) writeFileSync(new URL(target, import.meta.url), out);
+console.log(`wrote services/src/abi.ts and app/src/abi.ts (${names.length} contracts)`);

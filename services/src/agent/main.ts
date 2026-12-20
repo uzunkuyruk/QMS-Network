@@ -29,7 +29,7 @@ function onchainValue(r: Recommendation): bigint {
   return BigInt(Math.round(r.proposed));
 }
 
-const state = await readState(pub, dep, token, BigInt(env('FROM_BLOCK', '0')));
+const state = await readState(pub, dep, token, BigInt(env('FROM_BLOCK', String(dep.fromBlock ?? 0))));
 const history = process.env.PRICE_HISTORY
   ? (JSON.parse(readFileSync(process.env.PRICE_HISTORY, 'utf8')) as number[])
   : await fetchDailyCloses();

@@ -15,7 +15,7 @@ const dep = loadDeployment();
 const account = privateKeyToAccount(envHex('KEEPER_KEY'));
 const { pub, wallet } = clients(account);
 const poll = Number(env('POLL', '15')) * 1000;
-const fromBlock = BigInt(env('FROM_BLOCK', '0'));
+const fromBlock = BigInt(env('FROM_BLOCK', String(dep.fromBlock ?? 0)));
 const token = dep.TestWETH;
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>

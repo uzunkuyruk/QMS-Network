@@ -1,1 +1,130 @@
-# QMS-Network
+# qUSD: a post-quantum secured stablecoin on QMS
+
+qUSD is an over-collateralized USD stablecoin for the [QMS Network](https://qms.finance). Its
+trust-critical paths use the same hybrid cryptography QMS uses for finality: **ECDSA and
+ML-DSA-44 (FIPS 204), both required, verified on-chain in Solidity.** Its risk parameters are
+managed by **an AI agent that proposes, a human council that approves, and contract-enforced
+bounds**.
+
+![qUSD app on a local QMS devnet](docs/screenshot.png)
+
+## Why
+
+QMS protects block production and finality against quantum attackers. The stablecoin and oracle
+layers above them still run on classical signatures. A price oracle or a governance key is where
+a "harvest now, forge later" attacker would aim: forge one price update or one admin approval
+and the collateral is gone. qUSD closes that gap for the stablecoin case:
+
+| Layer | Typical stablecoin | qUSD |
+|---|---|---|
+| Price reports | one ECDSA signature, or an AMM TWAP | threshold of **ECDSA + ML-DSA-44** signatures, both checked on-chain |
+| Governance | multisig or EOA (ECDSA) | council approves with **ECDSA + ML-DSA-44**, then a timelock |
+| Risk management | manual, or an off-chain bot with keys | AI agent **can only propose**, inside on-chain policy bounds, with its report hash on-chain |
+| Bad oracle batch | moves prices immediately | moves beyond a band **freeze** the feed until a second batch confirms |
+
+A hybrid signature stays secure as long as **either** scheme is unbroken: ECDSA covers an
+undiscovered flaw in the young lattice scheme today, and ML-DSA covers a quantum computer tomorrow.
+No system is unbreakable; this one avoids depending on a single assumption.
+
+## What is in this repository
+
+```
+contracts/   Solidity (Foundry): ML-DSA-44 verifier, oracle, vault engine, governor
+services/    TypeScript: oracle signer, keeper, AI risk agent, council CLI
+app/         Web app (Vite + viem): vaults, live in-browser signature verification
+tools/       Code generators (Keccak-f, NTT constants) and test vector generator
+scripts/     devnet.sh: a local chain that mimics QMS Testnet, with everything deployed
+docs/        Architecture, security model, deployment, Builder Program application
+```
+
+### Contracts
+
+| Contract | Role |
+|---|---|
+| `MLDSA44Verifier` | Stateless FIPS 204 verifier, usable by any QMS contract. `expandKey` precomputes the key-only work once (12M gas), so each later verification costs **4.4M gas** instead of 15.5M |
+| `HybridOracle` | Threshold hybrid-signed price batches; round and freshness checks; two-phase confirmation of large moves; reads fail closed |
+| `VaultEngine` | Collateralized debt positions minting qUSD: 150% to borrow, liquidation below 130% with a 10% bonus, stability fee, bad-debt accounting |
+| `QUSD` | ERC-20 + permit. Only the engine can mint or burn. No admin, no upgrades, no blocklist |
+| `RiskGovernor` | Agent proposals within on-chain policy (bounds, step size, cooldown), council approval by hybrid signature, 1h/24h/48h timelocks, emergency allowlist |
+| `TestWETH` | Testnet-only collateral token with a daily faucet, priced by the real ETH/USD feed |
+
+We know of no other FIPS 204 ML-DSA verifier written in Solidity for a post-quantum chain. It is
+checked against `@noble/post-quantum` vectors: valid signatures, tampered
+`z` and `c`, wrong messages, wrong keys and malformed hints, plus random bit-flip fuzzing.
+
+### Services
+
+- **Oracle signer** (`services/src/oracle`): ETH/USD from Coinbase, Kraken, Bitstamp and Gemini; median
+  after dropping outliers; publishes nothing unless 3 sources agree within 1%. Signs each batch with
+  ECDSA and ML-DSA-44.
+- **Keeper** (`services/src/keeper`): finds vaults below the liquidation ratio and liquidates them.
+- **AI risk agent** (`services/src/agent`): a deterministic risk model (EWMA volatility, 99% VaR and
+  expected shortfall, crash scenarios, bad-debt simulation) computes the numbers. Claude
+  (`claude-opus-5-5`) reviews the report for the council with structured output and flags
+  concerns, but cannot change a number. The report's keccak256 hash goes on-chain with the proposal.
+- **Council CLI** (`services/src/council`): shows a proposal with its report, **checks the report
+  against the on-chain hash**, and approves or vetoes with a hybrid signature.
+
+## Quick start (local devnet)
+
+Prerequisites: [Foundry](https://getfoundry.sh), Node.js 22+.
+
+```bash
+(cd contracts && npm install && forge build)
+(cd tools/vectors && npm install)
+(cd services && npm install)
+scripts/devnet.sh
+```
+
+`scripts/devnet.sh` starts anvil with chain id 19480 and 30M-gas blocks, deploys the whole system
+with public anvil development keys, and writes `services/deployments/local.json`.
+
+```bash
+cd services
+npx tsx scripts/seed-demo.ts        # a price, two vaults, an AI proposal the council approved
+npm test                            # unit tests + the full lifecycle on the devnet
+cd ../app && npm install
+npm run dev                         # open http://localhost:5173/?net=local
+```
+
+### Tests
+
+```bash
+cd contracts && forge test          # 73 tests: unit, fuzz, invariant, end-to-end
+cd services && npm test             # 14 tests, including the whole stack on the devnet
+```
+
+The Solidity tests sign with real ML-DSA-44 keys through `vm.ffi` (Node and `@noble/post-quantum`).
+The invariant suite drives random deposits, borrows, repayments, withdrawals, price moves, time
+jumps and liquidations, and checks after every step that:
+
+- `sum(vault debt) + bad debt == qUSD supply + fee surplus`, with rounding only in the protocol's favour;
+- the engine holds exactly the collateral it accounts for;
+- no vault holds dust debt.
+
+## Gas (measured)
+
+| Operation | Gas |
+|---|---|
+| ML-DSA-44 verify from a raw public key | 15.5M |
+| ML-DSA-44 verify from an expanded key | 4.36M |
+| Key expansion (once per signer, at registration) | 12.0M |
+| `HybridOracle.submit`, 1 signer, 1 feed (incl. calldata) | ~4.7M |
+| Council approval (hybrid signature) | ~4.7M |
+| Largest deployment transaction | 15.0M |
+
+All of these fit a 30M-gas block. QMS fees are paid in QMS, which makes post-quantum verification
+on-chain affordable here in a way it is not on Ethereum mainnet.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Security model and known limitations](docs/SECURITY.md)
+- [Deploying to QMS Testnet](docs/DEPLOY.md)
+- [Builder Program application (draft)](docs/APPLICATION.md)
+
+## Status
+
+Testnet software, **not audited**. Do not use it with real value. See [SECURITY.md](docs/SECURITY.md).
+
+License: MIT.

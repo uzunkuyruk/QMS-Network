@@ -79,8 +79,8 @@ describe.skipIf(!up)('qUSD lifecycle on the local devnet', () => {
     await price(3000);
 
     // Users: Alice borrows at 200%, the keeper keeps a safe vault for liquidation capital.
-    await borrowAs(DEV.alice, parseEther('1'), parseEther('1500'));
-    await borrowAs(DEV.keeper, parseEther('10'), parseEther('5000'));
+    await borrowAs(DEV.testUser, parseEther('1'), parseEther('1500'));
+    await borrowAs(DEV.testKeeper, parseEther('10'), parseEther('5000'));
 
     // AI agent: report from a turbulent history, proposals bound to the report hash.
     writeFileSync('.cache/history.json', JSON.stringify(turbulentHistory()));
@@ -109,9 +109,9 @@ describe.skipIf(!up)('qUSD lifecycle on the local devnet', () => {
     // Keeper: scanner finds Alice below 130%, liquidation goes through.
     const owners = await vaultOwners(pub, dep.VaultEngine, dep.TestWETH);
     const states = await vaultStates(pub, dep.VaultEngine, dep.TestWETH, owners);
-    const alice = states.find((s) => s.owner === privateKeyToAccount(DEV.alice).address)!;
+    const alice = states.find((s) => s.owner === privateKeyToAccount(DEV.testUser).address)!;
     expect(alice.ratioBps).toBeLessThan(13_000n);
-    const k = walletOf(DEV.keeper);
+    const k = walletOf(DEV.testKeeper);
     const { request, result } = await pub.simulateContract({
       account: k.account,
       address: dep.VaultEngine,

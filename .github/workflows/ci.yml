@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+
+      - name: Install
+        run: |
+          (cd contracts && npm ci)
+          (cd tools/vectors && npm ci)
+          (cd services && npm ci)
+          (cd app && npm ci)
+
+      - name: Contracts (unit, fuzz, invariant, end-to-end)
+        working-directory: contracts
+        run: forge test
+
+      - name: Type-check services and build the app
+        run: |
+          (cd services && npm run build)
+          (cd app && npm run build)
+
+      - name: Services against a local QMS-like devnet
+        run: |
+          scripts/devnet.sh
+          (cd services && npm test)

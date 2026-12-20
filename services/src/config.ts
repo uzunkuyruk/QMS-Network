@@ -10,6 +10,8 @@ export interface Deployment {
   RiskGovernor: Address;
   TestWETH: Address;
   QUSD?: Address;
+  /** Block of the first deployment transaction: where log scans start. */
+  fromBlock?: number;
 }
 
 export function env(name: string, fallback?: string): string {
@@ -30,6 +32,7 @@ export function loadDeployment(path = env('DEPLOYMENT', 'deployments/19480.json'
   for (const k of ['MLDSA44Verifier', 'HybridOracle', 'VaultEngine', 'RiskGovernor', 'TestWETH', 'QUSD']) {
     if (typeof raw[k] === 'string') d[k] = getAddress(raw[k] as string);
   }
+  if (typeof raw.fromBlock === 'number') d.fromBlock = raw.fromBlock;
   return d as unknown as Deployment;
 }
 

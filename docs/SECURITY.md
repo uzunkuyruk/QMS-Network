@@ -1,0 +1,116 @@
+# Security
+
+**Status: research prototype for QMS Testnet. Not audited. Do not use with real value.**
+
+This document lists what the system defends against, what it assumes, and what is still open.
+It tries to be precise about each limit rather than claim more than the code does.
+
+## Security goals
+
+1. No one can move a price without a valid signature from the oracle signer set, under **both**
+   ECDSA and ML-DSA-44.
+2. No one can change a risk parameter without the human council's hybrid signature. Even with
+   that signature, a change must stay inside on-chain policy bounds and wait out a timelock.
+3. The AI agent can only *propose*, and only inside the policy. If its key is compromised, the
+   worst outcome is a stream of in-policy proposals that the council ignores.
+4. When something is wrong (stale price, frozen feed, unknown feed), the system **fails closed**.
+   Borrowing, liquidating and withdrawing from indebted vaults stop. Repaying always works.
+5. The system's accounting stays solvent by construction: every qUSD is backed by debt, and bad
+   debt is tracked explicitly, never hidden.
+
+## Threat model
+
+| Threat | Defense | Tested by |
+|---|---|---|
+| A quantum adversary forges the oracle's ECDSA signature | ML-DSA-44 half must verify too | `test_RejectsWhenOnlyEcdsaIsForged` |
+| A flaw in ML-DSA or in our verifier | The ECDSA half must verify too | `test_RejectsWrongEcdsaHalf` |
+| Signature reuse across purposes | Domain-separated ML-DSA contexts plus EIP-712 domains | `test_RejectsWrongContext`, `test_ContextStringIsBound`, `test_SignatureCannotBeReplayedOrRetargeted` |
+| Replay of an old batch | Strictly increasing rounds, maximum batch age, bounded future drift | `test_RejectsReplay`, `test_RejectsOldBatch`, `test_RejectsFutureBatch` |
+| One signer counted twice toward the threshold | Strictly ascending signer indices | `test_RejectsDuplicateSigner` |
+| A substituted expanded key | `keccak256(ek)` is fixed at registration, where `ek` is computed on-chain from the real key | `test_SignerKeyIsCommittedOnChain`, `testFuzz_ExpandedKeyBitFlipRejected` |
+| Malformed signatures and keys | Length, hint-encoding and norm checks from FIPS 204 | `test_RejectsWrongLengths`, `testFuzz_RandomSignatureBitFlipRejected` |
+| A compromised or wrong price source, flash moves | Median of at least 3 exchanges with a 1% agreement band off-chain; on-chain freeze on moves above 10% until a later batch confirms them | `sources.test.ts`, `test_LargeMoveFreezesThenConfirms`, `test_SpikeThenRevertThaws` |
+| Oracle downtime | Staleness check, so `getPrice` reverts and the engine fails closed | `test_StalePriceFailsClosed`, `test_StaleOracleFailsClosed` |
+| A rogue or compromised AI agent | Only `proposeParam`; policy min/max/step/cooldown; council approval; timelock; policy checked again at execution | `test_OnlyAgentProposes`, `test_AgentCannotLeavePolicy`, `test_CooldownBetweenChanges`, `test_PolicyRecheckedAtExecution` |
+| Hallucinated numbers from the LLM | The LLM's output never reaches the chain. Numbers come from the deterministic model; the report hash binds what the council reads | `risk.test.ts`, the council CLI's hash check |
+| A council key compromised on one scheme only | Approval requires both halves | `test_ApprovalRequiresCouncilEcdsa`, `test_ApprovalRequiresCouncilMldsa` |
+| Governance takeover through admin functions | 48-hour timelock on every admin call; the emergency path is a short allowlist | `test_AdminCallWaits48h`, `test_EmergencyPathIsAllowlisted` |
+| The deployer keeps powers | One-off bootstrap, then governorship moves to `RiskGovernor` | `test_DeployerKeepsNoPower`, `test_BootstrapIsOneOff` |
+| A partial liquidation that leaves the vault worse off | Full close allowed when `CR < 1 + bonus` | `testFuzz_LiquidationNeverWorsensHealth` |
+| Dust vaults that cannot be liquidated profitably | Minimum debt on borrow, partial repay and partial liquidation | `test_PartialRepayCannotLeaveDust`, `invariant_NoDustVaults` |
+| Insolvency hidden in the accounting | Invariant `debt + badDebt == supply + surplus` (up to rounding), collateral backing | `invariant_AccountingIdentity`, `invariant_CollateralBacked` |
+
+## The hybrid assumption
+
+A hybrid signature is unforgeable as long as **either** scheme holds:
+
+- ECDSA/secp256k1 stays secure against classical attackers, which is where we are today.
+- ML-DSA-44 (FIPS 204, NIST security category 2) is designed to resist quantum attackers.
+
+Requiring both means a new break in the young post-quantum scheme does not open the system today,
+and a quantum computer breaking ECDSA tomorrow does not open it either. This follows the hybrid
+approach QMS uses for its own finality. qUSD applies it at the application layer, to the two
+messages that control a stablecoin: prices and governance.
+
+ML-DSA-44 is category 2. If a stronger margin is wanted, ML-DSA-65 is the natural upgrade. The
+verifier is generated from a template, so changing the parameters is a contained change, but it
+would cost more gas.
+
+## How the verifier was checked
+
+- **Cross-implementation vectors.** Signatures and keys from `@noble/post-quantum` (an
+  independent, audited TypeScript implementation) across many messages and context strings. They
+  include accepting cases and rejected ones (`test_AllVectors`). We did not run the NIST ACVP
+  vectors; that is listed under future work.
+- **Fuzzing.** Random bit flips anywhere in the signature or the expanded key are rejected.
+- **Primitives.** Keccak-f[1600] is checked against the EVM's own `KECCAK256` opcode with fuzzed
+  inputs. SHAKE128 and SHAKE256 are checked against `@noble/hashes` at the edges of the block
+  size.
+- **Equivalence.** `verifyExpanded` matches `verify` on every vector.
+- **Same bytes off-chain.** The browser app verifies the same signatures with noble, so on-chain
+  and off-chain verification are compared continuously.
+
+## Known limitations and open items
+
+1. **No audit.** Neither the verifier, the engine nor the governor has been reviewed by a third
+   party. The verifier is hand-written Yul-heavy Solidity; it needs a formal review before any
+   real value depends on it.
+2. **One oracle signer at launch.** The testnet deployment starts with one signer (threshold 1),
+   so a single operator decides prices, within the on-chain freeze. The contract supports N
+   signers and threshold t. Adding independent operators is the first step after the testnet.
+3. **Hot keys.** The services read ECDSA keys and ML-DSA seeds from environment variables.
+   Production needs HSM or KMS custody. ML-DSA in an HSM is still uncommon, so a signing service
+   behind a narrow API is the pragmatic route.
+4. **One collateral, test token.** `TestWETH` is a free testnet faucet token priced at the real
+   ETH/USD. It exists so the full flow can be shown; it is not bridged ETH.
+5. **Gas and the block gas limit.** Verification costs about 4.4M gas, registering a key about
+   12M, and the largest deployment transaction about 15M. This assumes the QMS testnet block gas
+   limit allows such transactions, which was not measured on the live network (the local devnet
+   uses 30M). The Keccak permutation (about 105k gas each) dominates. A Keccak precompile, or the
+   SHAKE precompile QMS may offer for its own ML-DSA finality, would cut the cost several times.
+6. **Price sources.** Four public exchange APIs, read by one process. A real deployment would add
+   independent operators, each with its own sources.
+7. **Liquidation market.** Liquidations pay a fixed bonus; there is no auction. On a thin testnet
+   market this is fine. On mainnet, keeper competition and DEX depth decide whether liquidations
+   happen in time.
+8. **Peg mechanism.** The peg is held by over-collateralization, liquidations and the stability
+   fee (the agent proposes fee changes from the qUSD price). There is no peg stability module and
+   no savings rate yet.
+9. **Report availability.** The report is bound by its hash on-chain, but it is stored off-chain.
+   If its URI goes away, the council cannot review it, and the proposal expires unapproved. That
+   is the safe failure.
+10. **Timestamp trust.** Freshness checks use `block.timestamp`, which validators can skew a
+    little. The bounds (60 s future, 300 s age) are wide enough that this does not matter.
+
+## Fail-closed summary
+
+| Condition | Borrow | Withdraw | Liquidate | Repay | Deposit |
+|---|---|---|---|---|---|
+| Normal | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Price stale or frozen | ✗ | ✗ (✓ for a vault without debt) | ✗ | ✓ | ✓ |
+| Minting paused (guardian) | ✗ | ✓ | ✓ | ✓ | ✓ |
+
+## Reporting
+
+This is a testnet research project. Please open a GitHub issue with the label `security`. For
+anything sensitive, ask for a private contact in that issue first instead of posting details.

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>qUSD · post-quantum stablecoin on QMS</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span class="logo">q</span><span>qUSD</span><span class="tag">post-quantum stablecoin on QMS</span></div>
+      <div class="right"><span id="net" class="pill">…</span><button id="connect">Connect wallet</button></div>
+    </header>
+
+    <main>
+      <section class="card hero">
+        <div>
+          <div class="label">ETH / USD · hybrid oracle</div>
+          <div id="price" class="big">—</div>
+          <div id="feedline" class="muted">loading…</div>
+        </div>
+        <div class="checks">
+          <div class="check" id="chk-ecdsa"><span class="dot"></span><b>ECDSA</b><small>secp256k1</small></div>
+          <div class="check" id="chk-mldsa"><span class="dot"></span><b>ML-DSA-44</b><small>FIPS 204</small></div>
+          <div class="check" id="chk-final"><span class="dot"></span><b>Finalized</b><small>QMS hybrid finality</small></div>
+          <div id="verifynote" class="muted small">Both signatures are re-verified in this browser.</div>
+        </div>
+      </section>
+
+      <div class="grid">
+        <section class="card">
+          <h2>Your vault <span class="muted small">tWETH collateral</span></h2>
+          <div id="vault" class="stats">
+            <div><span>Collateral</span><b id="v-coll">—</b></div>
+            <div><span>Debt</span><b id="v-debt">—</b></div>
+            <div><span>Collateral ratio</span><b id="v-ratio">—</b></div>
+            <div><span>Liquidation price</span><b id="v-liq">—</b></div>
+            <div><span>Can borrow</span><b id="v-max">—</b></div>
+            <div class="wide"><span>Wallet</span><b id="v-wallet">—</b></div>
+          </div>
+          <div class="health"><div id="v-bar"></div></div>
+          <div class="tabs" id="tabs">
+            <button data-op="deposit" class="on">Deposit</button>
+            <button data-op="borrow">Borrow</button>
+            <button data-op="repay">Repay</button>
+            <button data-op="withdraw">Withdraw</button>
+          </div>
+          <form id="act" class="act">
+            <input id="amount" inputmode="decimal" placeholder="0.0" autocomplete="off" />
+            <span id="unit" class="unit">tWETH</span>
+            <button id="go" type="submit">Deposit</button>
+          </form>
+          <div class="row"><button id="faucet" class="ghost">Get 10 test tWETH</button><span id="status" class="muted small"></span></div>
+        </section>
+
+        <section class="card">
+          <h2>System</h2>
+          <div class="stats">
+            <div><span>qUSD supply</span><b id="s-supply">—</b></div>
+            <div><span>Total collateral</span><b id="s-coll">—</b></div>
+            <div><span>System ratio</span><b id="s-ratio">—</b></div>
+            <div><span>Debt ceiling used</span><b id="s-util">—</b></div>
+            <div><span>Fee surplus</span><b id="s-surplus">—</b></div>
+            <div><span>Bad debt</span><b id="s-bad">—</b></div>
+          </div>
+          <h3>Risk parameters</h3>
+          <div class="stats params">
+            <div><span>Min. ratio</span><b id="p-mcr">—</b></div>
+            <div><span>Liquidation at</span><b id="p-lr">—</b></div>
+            <div><span>Liquidation bonus</span><b id="p-bonus">—</b></div>
+            <div><span>Stability fee</span><b id="p-fee">—</b></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Risk governance <span class="muted small">AI proposes · human approves · math enforces</span></h2>
+        <p class="muted small">The risk agent proposes changes inside on-chain bounds, each tied to the hash of its report. Nothing changes until the council approves with an ECDSA + ML-DSA-44 signature; risk-reducing changes wait 1 hour, risk-increasing ones 24 hours.</p>
+        <table>
+          <thead><tr><th>#</th><th>Parameter</th><th>Change</th><th>Status</th><th>Takes effect</th><th>Report</th></tr></thead>
+          <tbody id="props"><tr><td colspan="6" class="muted">—</td></tr></tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer id="contracts" class="muted small"></footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

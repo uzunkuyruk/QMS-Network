@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local devnet that mimics QMS Testnet (chain id 19480, 30M gas blocks), with the full qUSD
-# system deployed using PUBLIC anvil development keys. Writes services/deployments/local.json.
+# system deployed using PUBLIC anvil development keys. Writes services/deployments/local.json and
+# app/public/deployment.local.json.
 #   scripts/devnet.sh            start anvil (if not running) and deploy
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,6 +40,7 @@ for t in run["transactions"]:
         out[t["contractName"]] = t["contractAddress"]
 q = subprocess.check_output(["cast", "call", out["VaultEngine"], "qusd()(address)", "--rpc-url", f"http://127.0.0.1:{__import__('os').environ.get('PORT','8545')}"]).decode().strip()
 out["QUSD"] = q
-json.dump(out, open(f"{root}/services/deployments/local.json", "w"), indent=2)
+for path in (f"{root}/services/deployments/local.json", f"{root}/app/public/deployment.local.json"):
+    json.dump(out, open(path, "w"), indent=2)
 print(json.dumps(out, indent=2))
 PY
