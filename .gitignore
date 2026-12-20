@@ -6,3 +6,6 @@ contracts/broadcast/
 *.log
 dist/
 .next/
+.cache/
+services/reports/
+contracts/cache/

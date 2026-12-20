@@ -1,0 +1,28 @@
+{
+  "name": "@qusd/services",
+  "private": true,
+  "type": "module",
+  "description": "qUSD off-chain services: hybrid oracle signer, keeper, AI risk agent, council CLI",
+  "scripts": {
+    "abi": "node scripts/gen-abi.mjs",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "oracle": "tsx src/oracle/main.ts",
+    "keeper": "tsx src/keeper/main.ts",
+    "agent": "tsx src/agent/main.ts",
+    "council": "tsx src/council/main.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "^0.8.0",
+    "viem": "^2.58.14",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
