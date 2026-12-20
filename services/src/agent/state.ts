@@ -17,7 +17,7 @@ export async function readState(pub: PublicClient, dep: Deployment, token: Addre
   const c = await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'collateral', args: [token] });
   const [priceWad] = await pub.readContract({ address: dep.HybridOracle, abi: HybridOracleAbi, functionName: 'getPrice', args: [ETH_USD] });
   const surplus = await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'surplus' });
-  const owners = await vaultOwners(pub, dep.VaultEngine, token, fromBlock);
+  const owners = await vaultOwners(pub, dep.VaultEngine, token, fromBlock, dep.explorerApi);
   const vaults = await vaultStates(pub, dep.VaultEngine, token, owners);
 
   const policies: Partial<Record<ParamName, Policy>> = {};

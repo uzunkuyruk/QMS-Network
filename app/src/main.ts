@@ -16,7 +16,8 @@ import {
 } from 'viem';
 import { HybridOracleAbi, QUSDAbi, RiskGovernorAbi, TestWETHAbi, VaultEngineAbi } from './abi';
 import { chainOf, loadDeployment, type Deployment } from './net';
-import { logsSince, verifyLatest } from './verify';
+import { findLogs } from './logs';
+import { verifyLatest } from './verify';
 
 declare global {
   interface Window {
@@ -71,7 +72,7 @@ async function refreshOracle() {
     setCheck('chk-ecdsa', 'pending');
     setCheck('chk-mldsa', 'pending');
     setCheck('chk-final', 'pending');
-    const v = await verifyLatest(pub, dep.HybridOracle, ETH_USD, dep.fromBlock === undefined ? undefined : BigInt(dep.fromBlock));
+    const v = await verifyLatest(pub, dep.HybridOracle, ETH_USD, { deployBlock: dep.fromBlock === undefined ? undefined : BigInt(dep.fromBlock), explorerApi: dep.explorerApi });
     if (!v) return;
     const ecdsa = v.signers.every((s) => s.ecdsa);
     const mldsa = v.signers.every((s) => s.mldsa === true);
@@ -132,11 +133,7 @@ async function refreshVault(c: Awaited<ReturnType<typeof refreshSystem>>) {
 async function refreshGovernance() {
   const n = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposalCount' });
   const event = parseAbiItem('event ParamProposed(uint256 indexed id, address indexed token, uint8 indexed param, uint256 value, bytes32 reportHash, string reportURI)');
-  const logs = await logsSince(
-    (fromBlock, toBlock) => pub.getLogs({ address: dep.RiskGovernor, event, fromBlock, toBlock }),
-    BigInt(dep.fromBlock ?? 0),
-    await pub.getBlockNumber(),
-  ).catch(() => []);
+  const logs = await findLogs(pub, { address: dep.RiskGovernor, event, fromBlock: BigInt(dep.fromBlock ?? 0), explorerApi: dep.explorerApi }).catch(() => []);
   const uri = new Map(logs.map((l) => [l.args.id!, l.args.reportURI!]));
   const rows: string[] = [];
   for (let i = n; i-- > 0n && rows.length < 10; ) {

@@ -12,6 +12,8 @@ export interface Deployment {
   QUSD?: Address;
   /** Block of the first deployment transaction: where log scans start. */
   fromBlock?: number;
+  /** Blockscout API of the chain's explorer, used for log history (see logs.ts). */
+  explorerApi?: string;
 }
 
 export function env(name: string, fallback?: string): string {
@@ -33,6 +35,7 @@ export function loadDeployment(path = env('DEPLOYMENT', 'deployments/19480.json'
     if (typeof raw[k] === 'string') d[k] = getAddress(raw[k] as string);
   }
   if (typeof raw.fromBlock === 'number') d.fromBlock = raw.fromBlock;
+  if (typeof raw.explorerApi === 'string') d.explorerApi = raw.explorerApi;
   return d as unknown as Deployment;
 }
 

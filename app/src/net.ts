@@ -12,6 +12,8 @@ export interface Deployment {
   QUSD: Address;
   /** Block of the first deployment transaction: where log scans start. */
   fromBlock?: number;
+  /** Blockscout API of the explorer, for event history. */
+  explorerApi?: string;
 }
 
 /** `?net=local` reads public/deployment.local.json, otherwise public/deployment.json (QMS Testnet). */

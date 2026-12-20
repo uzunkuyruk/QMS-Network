@@ -1,5 +1,6 @@
 import { parseAbiItem, type Address, type PublicClient } from 'viem';
 import { VaultEngineAbi } from '../abi.js';
+import { findLogs } from '../logs.js';
 
 export interface VaultState {
   owner: Address;
@@ -18,16 +19,10 @@ export async function vaultOwners(
   engine: Address,
   token: Address,
   fromBlock = 0n,
-  step = 50_000n,
+  explorerApi?: string,
 ): Promise<Address[]> {
-  const head = await pub.getBlockNumber();
-  const owners = new Set<Address>();
-  for (let from = fromBlock; from <= head; from += step) {
-    const to = from + step - 1n > head ? head : from + step - 1n;
-    const logs = await pub.getLogs({ address: engine, event: DEPOSIT, args: { token }, fromBlock: from, toBlock: to });
-    for (const l of logs) if (l.args.owner) owners.add(l.args.owner);
-  }
-  return [...owners];
+  const logs = await findLogs(pub, { address: engine, event: DEPOSIT, args: { token }, fromBlock, explorerApi });
+  return [...new Set(logs.map((l) => l.args.owner as Address))];
 }
 
 /** Reads vault states in one multicall round trip. */

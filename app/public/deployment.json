@@ -1,0 +1,12 @@
+{
+  "chainId": 19480,
+  "network": "QMS Testnet",
+  "MLDSA44Verifier": "0x33cabe2a0a9e8663dd6259d472dc89bc55120be4",
+  "HybridOracle": "0x39a222dbff76fd2ba172ac17eeb48f1ccfadd261",
+  "VaultEngine": "0x7e42a66fab750b1adb6649a2bd35a6d249e80fea",
+  "RiskGovernor": "0x9b7cde9c4ac931910e1ed54428eded06c24b07a1",
+  "TestWETH": "0xc78d342491116150b6007dd0f852607540fb9f5c",
+  "QUSD": "0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2",
+  "fromBlock": 178374,
+  "explorerApi": "https://testnet.qmsscan.io/api"
+}

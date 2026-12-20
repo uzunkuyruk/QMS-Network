@@ -30,22 +30,38 @@ COUNCIL_PK=$($SIGN pk "$COUNCIL_MLDSA_SEED")
 export ORACLE_SIGNER COUNCIL AGENT GUARDIAN TREASURY ORACLE_SIGNER_PK COUNCIL_PK
 
 cd "$ROOT/contracts"
-forge script script/Deploy.s.sol --rpc-url "$RPC" --private-key "$DEPLOYER_KEY" --broadcast --slow
+# QMS (Osaka) caps a transaction at 2^24 gas (EIP-7825). The largest deployment transaction
+# uses about 15M, so the usual 30% estimate margin would exceed the cap: use 10%. That margin can
+# be too small for the last calls, whose gas refunds Forge's estimate subtracts, so if Forge stops
+# there the hand-over below finishes the job with the node's own estimates.
+forge script script/Deploy.s.sol --rpc-url "$RPC" --private-key "$DEPLOYER_KEY" --broadcast --slow \
+  --gas-estimate-multiplier 110 || echo "forge stopped early: checking the deployment" >&2
 
-python3 - "$ROOT" "$RPC" <<'PY'
-import json, subprocess, sys
+python3 - "$ROOT" "$RPC" <<'PY2'
+import json, os, subprocess, sys
 root, rpc = sys.argv[1], sys.argv[2]
+cast = lambda *a: subprocess.check_output(["cast", *a, "--rpc-url", rpc]).decode().strip()
 run = json.load(open(f"{root}/contracts/broadcast/Deploy.s.sol/19480/run-latest.json"))
-out = {"chainId": 19480, "network": "QMS Testnet"}
+out = {"chainId": 19480, "network": "QMS Testnet", "explorerApi": "https://testnet.qmsscan.io/api"}
 for t in run["transactions"]:
     if t["transactionType"] == "CREATE":
         out[t["contractName"]] = t["contractAddress"]
-out["QUSD"] = subprocess.check_output(
-    ["cast", "call", out["VaultEngine"], "qusd()(address)", "--rpc-url", rpc]).decode().strip()
+for name in ("MLDSA44Verifier", "HybridOracle", "VaultEngine", "RiskGovernor", "TestWETH"):
+    if cast("code", out[name]) in ("", "0x"):
+        sys.exit(f"{name} was not deployed: run the script again")
+gov, key = out["RiskGovernor"], os.environ["DEPLOYER_KEY"]
+zero = "0x0000000000000000000000000000000000000000"
+if cast("call", gov, "bootstrapper()(address)") != zero:
+    cast("send", gov, "finishBootstrap()", "--private-key", key)
+for name in ("VaultEngine", "HybridOracle"):
+    if cast("call", out[name], "governor()(address)").lower() != gov.lower():
+        cast("send", out[name], "transferGovernor(address)", gov, "--private-key", key)
+    assert cast("call", out[name], "governor()(address)").lower() == gov.lower()
+out["QUSD"] = cast("call", out["VaultEngine"], "qusd()(address)")
 blocks = [int(r["blockNumber"], 16) for r in run.get("receipts", []) if r.get("blockNumber")]
 if blocks:
     out["fromBlock"] = min(blocks)
 for path in (f"{root}/services/deployments/19480.json", f"{root}/app/public/deployment.json"):
     json.dump(out, open(path, "w"), indent=2)
 print(json.dumps(out, indent=2))
-PY
+PY2

@@ -15,9 +15,22 @@ council approves, and on-chain policy bounds.
 
 **Repository:** https://github.com/uzunkuyruk/QMS-Network
 
-**Stage:** Working prototype. The contracts, services and web app run end to end on a local chain
-that mimics QMS Testnet (chain id 19480). Testnet deployment: [address / explorer link once
-deployed].
+**Stage:** Live on QMS Testnet, with sources verified on QMS Scan:
+- the hybrid oracle publishes ETH/USD signed with ECDSA and ML-DSA-44, and each update is
+  verified on-chain (first update:
+  https://testnet.qmsscan.io/tx/0x9cccd583fd5f403523d6ae9535b1d55e0ec3370b55c4eada3782c0da5f56317c);
+- a first vault is open;
+- governance has been handed to `RiskGovernor`.
+
+| Contract | Address |
+|---|---|
+| qUSD | [`0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2`](https://testnet.qmsscan.io/address/0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2) |
+| VaultEngine | [`0x7e42a66fAB750b1AdB6649A2bD35A6d249E80FeA`](https://testnet.qmsscan.io/address/0x7e42a66fAB750b1AdB6649A2bD35A6d249E80FeA) |
+| HybridOracle | [`0x39a222DbfF76fd2BA172Ac17eeB48F1ccFADd261`](https://testnet.qmsscan.io/address/0x39a222DbfF76fd2BA172Ac17eeB48F1ccFADd261) |
+| RiskGovernor | [`0x9B7CDE9c4Ac931910e1ED54428EDed06c24B07A1`](https://testnet.qmsscan.io/address/0x9B7CDE9c4Ac931910e1ED54428EDed06c24B07A1) |
+| MLDSA44Verifier | [`0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4`](https://testnet.qmsscan.io/address/0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4) |
+| TestWETH (tWETH) | [`0xc78D342491116150B6007dd0F852607540Fb9F5C`](https://testnet.qmsscan.io/address/0xc78D342491116150B6007dd0F852607540Fb9F5C) |
+
 
 ## The problem
 

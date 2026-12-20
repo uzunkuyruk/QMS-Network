@@ -24,7 +24,7 @@ const log = (msg: string, extra: Record<string, unknown> = {}) =>
 async function tick() {
   const qusd = dep.QUSD ?? (await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'qusd' }));
   const c = await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'collateral', args: [token] });
-  const owners = await vaultOwners(pub, dep.VaultEngine, token, fromBlock);
+  const owners = await vaultOwners(pub, dep.VaultEngine, token, fromBlock, dep.explorerApi);
   const states = await vaultStates(pub, dep.VaultEngine, token, owners);
   const unsafe = states
     .filter((s) => s.debt > 0n && s.ratioBps < BigInt(c.liquidationRatioBps))

@@ -83,10 +83,12 @@ would cost more gas.
    behind a narrow API is the pragmatic route.
 4. **One collateral, test token.** `TestWETH` is a free testnet faucet token priced at the real
    ETH/USD. It exists so the full flow can be shown; it is not bridged ETH.
-5. **Gas and the block gas limit.** Verification costs about 4.4M gas, registering a key about
-   12M, and the largest deployment transaction about 15M. This assumes the QMS testnet block gas
-   limit allows such transactions, which was not measured on the live network (the local devnet
-   uses 30M). The Keccak permutation (about 105k gas each) dominates. A Keccak precompile, or the
+5. **Gas and the transaction gas cap.** Verification costs about 4.4M gas (4.71M for a real
+   oracle update on QMS Testnet), registering a key about 12M, and deploying `RiskGovernor` about
+   15M. QMS Testnet has a 36M block gas limit, and as an Osaka chain it caps each transaction at
+   2^24 = 16.78M gas (EIP-7825). Everything fits, but `RiskGovernor`'s deployment has little room
+   left. A t-of-n oracle batch with t ≥ 4 would exceed the cap in one transaction. Larger signer
+   sets need cheaper verification first. The Keccak permutation (about 105k gas each) dominates. A Keccak precompile, or the
    SHAKE precompile QMS may offer for its own ML-DSA finality, would cut the cost several times.
 6. **Price sources.** Four public exchange APIs, read by one process. A real deployment would add
    independent operators, each with its own sources.

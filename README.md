@@ -6,7 +6,24 @@ ML-DSA-44 (FIPS 204), both required, verified on-chain in Solidity.** Its risk p
 managed by **an AI agent that proposes, a human council that approves, and contract-enforced
 bounds**.
 
-![qUSD app on a local QMS devnet](docs/screenshot.png)
+![qUSD app on QMS Testnet: the latest price re-verified in the browser](docs/screenshot-testnet.png)
+
+## Live on QMS Testnet
+
+Deployed on QMS Testnet (chain id 19480) from block 178374. The sources are verified on QMS Scan.
+The first hybrid-signed ETH/USD price was published in
+[`0x9cccd583…6317c`](https://testnet.qmsscan.io/tx/0x9cccd583fd5f403523d6ae9535b1d55e0ec3370b55c4eada3782c0da5f56317c)
+(4.71M gas). The web app re-verified both of its signatures and its finality in the browser.
+
+| Contract | Address |
+|---|---|
+| qUSD | [`0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2`](https://testnet.qmsscan.io/address/0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2) |
+| VaultEngine | [`0x7e42a66fAB750b1AdB6649A2bD35A6d249E80FeA`](https://testnet.qmsscan.io/address/0x7e42a66fAB750b1AdB6649A2bD35A6d249E80FeA) |
+| HybridOracle | [`0x39a222DbfF76fd2BA172Ac17eeB48F1ccFADd261`](https://testnet.qmsscan.io/address/0x39a222DbfF76fd2BA172Ac17eeB48F1ccFADd261) |
+| RiskGovernor | [`0x9B7CDE9c4Ac931910e1ED54428EDed06c24B07A1`](https://testnet.qmsscan.io/address/0x9B7CDE9c4Ac931910e1ED54428EDed06c24B07A1) |
+| MLDSA44Verifier | [`0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4`](https://testnet.qmsscan.io/address/0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4) |
+| TestWETH (tWETH) | [`0xc78D342491116150B6007dd0F852607540Fb9F5C`](https://testnet.qmsscan.io/address/0xc78D342491116150B6007dd0F852607540Fb9F5C) |
+
 
 ## Why
 

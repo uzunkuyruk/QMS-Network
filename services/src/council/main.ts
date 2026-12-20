@@ -18,6 +18,7 @@ import { RiskGovernorAbi, VaultEngineAbi } from '../abi.js';
 import { clients } from '../chain.js';
 import { envHex, loadDeployment } from '../config.js';
 import { GOVERNANCE_CTX, HybridKey } from '../hybrid.js';
+import { findLogs } from '../logs.js';
 
 const STATUS = ['None', 'Proposed', 'Approved', 'Executed', 'Cancelled'];
 const PARAMS = ['MinCollateralRatio', 'LiquidationRatio', 'LiquidationBonus', 'DebtCeiling', 'MinDebt', 'StabilityFee'];
@@ -48,13 +49,14 @@ async function send(functionName: 'approve' | 'cancel' | 'execute' | 'emergencyC
 }
 
 async function reportUri(id: bigint): Promise<string | undefined> {
-  const logs = await pub.getLogs({
+  const logs = await findLogs(pub, {
     address: dep.RiskGovernor,
     event: parseAbiItem('event ParamProposed(uint256 indexed id, address indexed token, uint8 indexed param, uint256 value, bytes32 reportHash, string reportURI)'),
     args: { id },
-    fromBlock: 0n,
+    fromBlock: BigInt(dep.fromBlock ?? 0),
+    explorerApi: dep.explorerApi,
   });
-  return logs[0]?.args.reportURI;
+  return logs[0]?.args.reportURI as string | undefined;
 }
 
 async function loadReport(uri: string): Promise<string> {

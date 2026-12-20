@@ -74,9 +74,15 @@ What the deployment does, in order:
    and the oracle to `RiskGovernor`. From here the deployer has no powers
    (`test_DeployerKeepsNoPower`).
 
-The largest transaction uses about 15M gas. If the network rejects it for exceeding the block
-gas limit, check the limit with `cast block latest --rpc-url https://rpc.testnet.qms.finance`
-and report it; the verifier would then need the gas optimizations listed in `SECURITY.md`.
+QMS Testnet has a 36M block gas limit and caps each transaction at 2^24 = 16.78M gas
+(EIP-7825). Deploying `RiskGovernor` uses about 15M, so the script runs Forge with a 10% gas
+margin instead of the default 30%. That margin can be too small for the last hand-over calls,
+because Forge subtracts their gas refunds from its estimate. If Forge stops there, the script
+finishes the hand-over itself with the node's estimates and checks it.
+
+The public RPC answers `eth_getLogs` for at most 100 blocks. The deployment file therefore names
+the explorer's Blockscout API (`explorerApi`), and the services and the app read event history
+from it (`services/src/logs.ts`).
 
 ## 3. Verify the source on QMS Scan (Blockscout)
 
@@ -90,7 +96,8 @@ forge verify-contract <address> src/oracle/HybridOracle.sol:HybridOracle \
 ```
 
 For contracts with constructor arguments, add `--guess-constructor-args`, or pass them with
-`--constructor-args $(cast abi-encode ...)`.
+`--constructor-args $(cast abi-encode ...)`. `qUSD` is created by `VaultEngine`; verify it once
+QMS Scan shows its address as a contract.
 
 ## 4. Run the services
 
