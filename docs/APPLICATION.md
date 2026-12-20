@@ -13,6 +13,8 @@ council approves, and on-chain policy bounds.
 
 **Category:** Stablecoins · DeFi · post-quantum infrastructure
 
+**Live app:** https://uzunkuyruk.github.io/QMS-Network/
+
 **Repository:** https://github.com/uzunkuyruk/QMS-Network
 
 **Stage:** Live on QMS Testnet, with sources verified on QMS Scan:
