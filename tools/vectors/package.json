@@ -1,0 +1,10 @@
+{
+  "name": "@qusd/vectors",
+  "private": true,
+  "type": "module",
+  "description": "Generates ML-DSA-44 and SHAKE test vectors for the on-chain verifier",
+  "dependencies": {
+    "@noble/hashes": "^2.0.1",
+    "@noble/post-quantum": "^0.5.2"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@qusd/contracts",
+  "private": true,
+  "description": "qUSD contracts: post-quantum secured stablecoin on QMS",
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.4.0"
+  }
+}
