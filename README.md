@@ -1,4 +1,4 @@
-<img src="app/public/brand/qusd-logo.svg" width="72" alt="qUSD logo" align="right" />
+<p align="center"><img src="app/public/brand/qusd-lockup.svg" width="420" alt="qUSD" /></p>
 
 # qUSD: a post-quantum secured stablecoin on QMS
 

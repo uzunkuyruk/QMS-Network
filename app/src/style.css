@@ -233,7 +233,7 @@ main::before {
   pointer-events: none;
   z-index: 0;
 }
-.coin { display: block; width: 28px; height: 28px; }
+.coin { display: block; width: 32px; height: 32px; }
 
 /* oracle flow */
 .flow { display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr 28px 1fr; align-items: stretch; }

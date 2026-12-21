@@ -1,15 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="qUSD">
-  <!-- qUSD: a bold "q" with a lattice core (post-quantum) and two currency bars, on a dark coin --><defs>
-    <linearGradient id="v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9b82ff"/><stop offset=".5" stop-color="#7a5cff"/><stop offset="1" stop-color="#4a33b8"/></linearGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4deff"/><stop offset=".5" stop-color="#7a5cff"/><stop offset="1" stop-color="#00e5b0"/></linearGradient>
-    <radialGradient id="face" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#231f45"/><stop offset="1" stop-color="#0c091a"/></radialGradient>
-    <radialGradient id="shine" cx=".3" cy=".2" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-  </defs>
-  <circle cx="128" cy="128" r="126" fill="#0c091a"/>
-  <circle cx="128" cy="128" r="112" fill="url(#face)"/>
-  <circle cx="128" cy="128" r="118" fill="none" stroke="url(#ring)" stroke-width="10"/>
-  <circle cx="122" cy="114" r="42" fill="none" stroke="#f2efff" stroke-width="24"/>
-  <path d="M164 60.0 V202" stroke="#f2efff" stroke-width="24" fill="none"/>
-  <path d="M142 170 H186 M142 190 H186" stroke="#00e5b0" stroke-width="9"/>
-  <circle cx="109" cy="101" r="3.4" fill="#7a5cff"/><circle cx="109" cy="114" r="3.4" fill="#7a5cff"/><circle cx="109" cy="127" r="3.4" fill="#7a5cff"/><circle cx="122" cy="101" r="3.4" fill="#7a5cff"/><circle cx="122" cy="127" r="3.4" fill="#7a5cff"/><circle cx="135" cy="101" r="3.4" fill="#7a5cff"/><circle cx="135" cy="114" r="3.4" fill="#7a5cff"/><circle cx="135" cy="127" r="3.4" fill="#7a5cff"/><circle cx="122" cy="114" r="6.5" fill="#00e5b0"/>
+<circle cx="128" cy="128" r="128" fill="#0c091a"/><circle cx="128" cy="128" r="95" fill="none" stroke="#7a5cff" stroke-width="24"/><path d="M180.33 180.33 L210.02 210.02" stroke="#0c091a" stroke-width="40" stroke-linecap="round"/><path d="M180.33 180.33 L210.02 210.02" stroke="#7a5cff" stroke-width="24" stroke-linecap="round"/><path d="M143.70 85.61 A25 25 0 1 0 124 126 A25 25 0 1 1 104.30 166.39" fill="none" stroke="#ffffff" stroke-width="19"/><path d="M124 50.5 V85.5 M124 166.5 V201.5" stroke="#ffffff" stroke-width="12"/>
 </svg>
