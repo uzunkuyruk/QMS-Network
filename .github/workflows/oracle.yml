@@ -1,9 +1,11 @@
 name: oracle
 
-# Keeps the QMS Testnet ETH/USD price fresh: every 10 minutes, collect quotes from the exchanges,
-# sign with ECDSA + ML-DSA-44, and publish if the last price is 10 minutes old or the market moved
-# more than 0.5%. The contracts reject anything older than 1 hour, so a few delayed or failed runs
-# do no harm.
+# Keeps the QMS Testnet ETH/USD and BTC/USD prices fresh. Each run keeps the hybrid signer
+# (ECDSA + ML-DSA-44) running for about 5.5 hours: it polls the exchanges every 30 s and
+# publishes when a price moves more than 0.5% or is 10 minutes old. Before the job limit it
+# starts its own successor, so the feed never depends on GitHub's best-effort cron, which may
+# skip runs for hours. The cron below only restarts the chain if it ever breaks; concurrency
+# makes extra runs wait. The contracts reject any price older than 1 hour.
 #
 # Needs two repository secrets (Settings → Secrets and variables → Actions):
 #   ORACLE_ECDSA_KEY   the oracle signer's secp256k1 private key (0x…)
@@ -17,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # to start the next run
 
 concurrency:
   group: oracle
@@ -25,7 +28,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 350
     steps:
       - name: Check secrets
         id: keys
@@ -54,9 +57,23 @@ jobs:
         if: steps.keys.outputs.ready == 'true'
         working-directory: services
         env:
-          ONCE: '1'
           DEPLOYMENT: deployments/19480.json
           HEARTBEAT: '600'
           ORACLE_ECDSA_KEY: ${{ secrets.ORACLE_ECDSA_KEY }}
           ORACLE_MLDSA_SEED: ${{ secrets.ORACLE_MLDSA_SEED }}
-        run: npx tsx src/oracle/main.ts
+        run: |
+          echo "start=$(date +%s)" >> "$GITHUB_ENV"
+          # Exit code 124 is the planned stop; anything else fails the step.
+          timeout 19800 npx tsx src/oracle/main.ts || [ $? -eq 124 ]
+      - name: Start the next run
+        # Only after a run that lasted, so a signer that crashes at start cannot loop fast;
+        # the cron then retries every 10 minutes.
+        if: always() && steps.keys.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ $(( $(date +%s) - ${start:-0} )) -gt 600 ]; then
+            gh workflow run oracle.yml --repo "$GITHUB_REPOSITORY" --ref main
+          else
+            echo "::warning::The signer stopped within 10 minutes; leaving the restart to the cron."
+          fi
