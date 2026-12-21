@@ -28,6 +28,13 @@
 │ + Claude   │ │ report hash, signs with │
 │ review     │ │ ECDSA + ML-DSA-44       │
 └────────────┘ └─────────────────────────┘
+
+Peg modules around the engine:
+
+  SavingsQUSD (sqUSD) ── drip ──► VaultEngine.paySavings   (paid from fee surplus only)
+  StabilityPool ───── liquidate ─► VaultEngine.liquidate   (pooled qUSD, seized collateral shared)
+  users ─────── redeem / psmSell / psmBuy ─► VaultEngine   (floor and band around $1)
+  ConstantProductPool (qUSD/tWETH): the market price the app's peg monitor shows
 ```
 
 ## On-chain ML-DSA-44
@@ -107,6 +114,52 @@ Per feed there is a circuit breaker:
   a minimum ratio at least 5 points above it, `1 + bonus + 2%` at most the liquidation ratio,
   and a fee of at most about 100% APR.
 - The guardian can only pause new borrowing. Only the governor can resume it.
+- Each collateral has its own feed, decimals and parameters; tWETH (18 decimals) and tWBTC (8)
+  are live. `_setNorm` is the only place a vault's debt changes; it keeps each collateral's
+  count of vaults with debt (`debtVaults`), which shutdown settlement relies on.
+
+### Redemption
+
+`redeem(token, owner, amount, minOut, to)` burns the caller's qUSD and pays $1 of the owner's
+collateral per qUSD at the oracle price, minus the redemption fee (0.5%). The fee stays in the
+vault. Only a vault at or above the liquidation ratio can be redeemed against. Below that a
+redemption would take collateral that liquidations need. Because the vault keeps the fee, its
+ratio never falls. A partial redemption must leave at least the minimum debt. The caller picks
+the vault. The app and the keeper pick the healthy vault with the lowest ratio, so the riskiest
+debt is retired first.
+
+### Peg stability module
+
+`psmSell` takes the stable asset (tUSDC on testnet) and mints the same value of qUSD minus a fee.
+`psmBuy` burns qUSD plus the fee and returns the asset. `psmDebt` tracks the qUSD minted this way
+and is capped by `psmCeiling`. Both fees go to `surplus`. The stable asset is held 1:1 and never
+lent out.
+
+### Savings
+
+`SavingsQUSD` is an ERC-4626 vault (sqUSD). Each deposit, withdrawal or `drip` calls
+`VaultEngine.paySavings`, which accrues `balance × (rate^dt − 1)` and pays
+`min(owed, surplus)`. Savings therefore come only from fees already collected, and a high rate can
+never create bad debt (an invariant checks this). The rate is capped at about 20% APR on-chain
+and governed within 0–10%.
+
+### Stability pool
+
+`StabilityPool` holds pooled qUSD. Anyone can call `liquidate(token, owner)`, which liquidates
+with the pool's whole balance. Seized collateral, bonus included, stays in the pool. Shares are
+priced by the pool's total value at oracle prices, and withdrawals pay out every asset pro rata.
+The keeper uses the pool when it has no qUSD of its own.
+
+### Global shutdown
+
+`shutdown()` can only be called by the governor, through the council's hybrid-signed emergency
+allowlist. It accrues fees and records each collateral's final price. If a feed is down,
+anyone can call `fixPrice` once it recovers. If it never recovers, the governor sets the price
+after 3 days. After that, anyone can call `settleVault`, which moves `debt / finalPrice` of
+collateral into `backing` and frees the rest for the owner to withdraw. When no vault has debt
+left, `fixCash` moves the PSM reserve into the backing and snapshots the supply. `cash` then
+burns any amount of qUSD for its pro-rata share of every backing asset. Every write path except
+withdraw and cash is closed by the `live` modifier.
 
 ## RiskGovernor: AI proposes, human approves, math enforces
 
@@ -161,6 +214,12 @@ The agent separates **deciding** from **explaining**:
    it.
 
 The badges therefore say what the page itself checked, not what a server claims.
+
+The vault switches between collaterals. The Peg section shows the market price on a $0.98–$1.02
+band, the PSM reserve, the redemption floor, savings and the stability pool. Its desk performs
+every peg action. For a redemption it scans `Deposit` events for vaults with debt and targets the
+healthy one with the lowest ratio. Every write estimates gas first and adds a margin (see the
+gas note in DEPLOY.md). A revert then shows its error name before the wallet opens.
 
 Event history (price rounds, signer registration, proposals) comes from the QMS Scan (Blockscout)
 logs API, because the public RPC serves at most 100 blocks per `eth_getLogs` call. The page reads

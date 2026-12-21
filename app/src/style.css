@@ -62,7 +62,7 @@ em { font-style: normal; color: var(--violet); }
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 20px/1 var(--sans); letter-spacing: -.01em; text-decoration: none; color: #fff; }
 .mark { width: 22px; height: 22px; color: var(--violet); }
 .links { display: flex; gap: 30px; }
-.links a { font: 500 11.5px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; text-decoration: none; color: #d8d8ec; }
+.links a { white-space: nowrap; font: 500 11.5px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; text-decoration: none; color: #d8d8ec; }
 .links a:hover { color: var(--violet-300); }
 .right { display: flex; align-items: center; gap: 14px; }
 .chain { display: inline-flex; align-items: center; gap: 8px; font: 500 11px/1 var(--mono); letter-spacing: .14em; color: #d8d8ec; padding: 9px 12px; border: 1px solid var(--ink-line); background: rgba(12, 9, 26, .6); }
