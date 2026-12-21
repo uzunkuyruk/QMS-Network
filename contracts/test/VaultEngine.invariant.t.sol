@@ -17,6 +17,10 @@ contract EngineHandler is Test {
     address[] public actors;
     address public keeper = makeAddr("keeper");
     uint256 public liquidations;
+    // Ghost counters: each must stay zero.
+    uint256 public unsafeOpens; // a borrow or withdraw that left a vault below the minimum ratio
+    uint256 public healthyLiquidations; // a liquidation of a vault at or above the liquidation ratio
+    uint256 public failOpen; // risk added while the price feed was down
 
     constructor(VaultEngine e, MockERC20 w, MockOracle o) {
         engine = e;
@@ -60,7 +64,21 @@ contract EngineHandler is Test {
         if (maxDebt <= debt + 100e18) return;
         amount = bound(amount, (maxDebt - debt) * 8 / 10, maxDebt - debt);
         vm.prank(a);
-        try engine.borrow(address(weth), amount, a) {} catch {}
+        try engine.borrow(address(weth), amount, a) {
+            _checkOpened(a);
+        } catch {}
+    }
+
+    /// After a successful borrow or withdraw, the vault must be at or above the minimum ratio,
+    /// and the feed must have been up.
+    function _checkOpened(address a) internal {
+        if (oracle.broken()) {
+            failOpen++;
+            return;
+        }
+        if (engine.debtOf(address(weth), a) != 0 && engine.collateralRatioBps(address(weth), a) < 15_000) {
+            unsafeOpens++;
+        }
     }
 
     function repay(uint256 who, uint256 amount) external {
@@ -77,8 +95,16 @@ contract EngineHandler is Test {
         (uint256 coll,) = engine.vaults(address(weth), a);
         if (coll == 0) return;
         amount = bound(amount, 1, coll);
+        bool hadDebt = engine.debtOf(address(weth), a) != 0;
         vm.prank(a);
-        try engine.withdraw(address(weth), amount, a) {} catch {}
+        try engine.withdraw(address(weth), amount, a) {
+            if (hadDebt) _checkOpened(a);
+        } catch {}
+    }
+
+    /// Takes the price feed down or brings it back (down about a quarter of the time).
+    function toggleFeed(uint256 seed) external {
+        oracle.setBroken(seed % 4 == 0);
     }
 
     function movePrice(uint256 bps) external {
@@ -97,9 +123,13 @@ contract EngineHandler is Test {
     function liquidate(uint256 who, uint256 amount) external {
         address a = _actor(who);
         amount = bound(amount, 1, type(uint128).max);
+        bool down = oracle.broken();
+        bool healthy = !down && engine.collateralRatioBps(address(weth), a) >= 13_000;
         vm.prank(keeper);
         try engine.liquidate(address(weth), a, amount, keeper) {
             liquidations++;
+            if (down) failOpen++;
+            if (healthy) healthyLiquidations++;
         } catch {}
     }
 
@@ -140,6 +170,22 @@ contract VaultEngineInvariantTest is Test {
     /// The engine holds exactly the collateral it accounts for.
     function invariant_CollateralBacked() public view {
         assertEq(weth.balanceOf(address(engine)), engine.collateral(address(weth)).totalCollateral);
+    }
+
+    /// Borrowing and withdrawing never leave a vault below the minimum collateral ratio.
+    function invariant_NoUnsafePositionsOpened() public view {
+        assertEq(handler.unsafeOpens(), 0);
+    }
+
+    /// Only vaults below the liquidation ratio can be liquidated.
+    function invariant_OnlyUnsafeVaultsLiquidated() public view {
+        assertEq(handler.healthyLiquidations(), 0);
+    }
+
+    /// With the feed down, nothing that adds risk succeeds: no borrow, no withdraw from a vault
+    /// with debt, no liquidation.
+    function invariant_FailsClosed() public view {
+        assertEq(handler.failOpen(), 0);
     }
 
     /// No vault holds dust debt.

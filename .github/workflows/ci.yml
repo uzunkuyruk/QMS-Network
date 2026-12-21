@@ -37,3 +37,27 @@ jobs:
         run: |
           scripts/devnet.sh
           (cd services && npm test)
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install
+        run: |
+          (cd contracts && npm ci)
+          pip install slither-analyzer==0.11.6
+      # Fails on any medium or high finding outside the triaged detectors in slither.config.json
+      # (the triage is explained in docs/SECURITY.md).
+      - name: Slither
+        working-directory: contracts
+        run: slither . --config-file slither.config.json

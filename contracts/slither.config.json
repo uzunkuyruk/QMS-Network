@@ -1,0 +1,8 @@
+{
+  "filter_paths": "lib/|node_modules/|test/|script/",
+  "exclude_dependencies": true,
+  "exclude_informational": true,
+  "exclude_low": true,
+  "detectors_to_exclude": "weak-prng,incorrect-equality,uninitialized-local,divide-before-multiply,unused-return",
+  "fail_on": "medium"
+}

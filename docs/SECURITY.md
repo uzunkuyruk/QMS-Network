@@ -39,6 +39,11 @@ It tries to be precise about each limit rather than claim more than the code doe
 | A partial liquidation that leaves the vault worse off | Full close allowed when `CR < 1 + bonus` | `testFuzz_LiquidationNeverWorsensHealth` |
 | Dust vaults that cannot be liquidated profitably | Minimum debt on borrow, partial repay and partial liquidation | `test_PartialRepayCannotLeaveDust`, `invariant_NoDustVaults` |
 | Insolvency hidden in the accounting | Invariant `debt + badDebt == supply + surplus` (up to rounding), collateral backing | `invariant_AccountingIdentity`, `invariant_CollateralBacked` |
+| A borrow or withdraw that leaves a vault under-collateralized | Minimum ratio checked after every state change | `invariant_NoUnsafePositionsOpened` |
+| A healthy vault liquidated | Liquidation requires `CR < liquidation ratio` at the current price | `invariant_OnlyUnsafeVaultsLiquidated` |
+| Risk added while the feed is down | Every risk-adding path reads the price, and the read reverts | `invariant_FailsClosed`, `invariant_ReadsFailClosed` |
+| A price jump accepted without confirmation, whatever the order of reports | Band check plus confirmation delay, checked against random report sequences | `invariant_NoUnconfirmedJump`, `invariant_RoundsCountAcceptedReports` |
+| A forged, tampered or malleated ECDSA half | OpenZeppelin `tryRecover` (rejects high-s), digest covers round, time, feeds and prices | `testFuzz_RejectsAnyOtherEcdsaKey`, `testFuzz_RejectsTamperedBatch`, `test_RejectsMalleatedSignature` |
 
 ## The hybrid assumption
 
@@ -69,6 +74,55 @@ would cost more gas.
 - **Equivalence.** `verifyExpanded` matches `verify` on every vector.
 - **Same bytes off-chain.** The browser app verifies the same signatures with noble, so on-chain
   and off-chain verification are compared continuously.
+
+## Property tests
+
+Unit tests check single scenarios; the property tests below run thousands of random sequences of
+actions and check, after every step, that a rule still holds.
+
+| Suite | What it drives | Properties |
+|---|---|---|
+| `VaultEngine.invariant.t.sol` | Deposits, near-maximum borrows, repayments, withdrawals, price moves of up to ±30%, time jumps of up to 30 days, liquidations, the feed going down and coming back | Accounting identity, collateral backing, no dust, no unsafe position opened, only unsafe vaults liquidated, fail-closed |
+| `HybridOracle.invariant.t.sol` | Signed reports with random moves (−30% to +40%), returns to the stored level, reports up to 30 s old, time jumps of up to 90 min | No jump outside the band without a confirmation after the delay, rounds count accepted reports, `getPrice` returns the stored fresh price or reverts |
+| `HybridOracleSignatureFuzzTest` | Random signing keys, tampered batch fields, random expanded keys | Only the registered key, over the exact batch, with the committed expanded key, passes; a valid ECDSA half alone is not enough |
+
+The oracle property suite replaces the ML-DSA verifier with a stand-in so it can run thousands of
+reports; the real verifier is covered by its own vectors and fuzzing, and by the oracle unit tests,
+which use it.
+
+**Do the tests have teeth?** Two deliberate bugs were planted and both were caught:
+- Widening the oracle band check to twice the configured band fails `invariant_NoUnconfirmedJump`.
+- Checking withdrawals against the liquidation ratio instead of the minimum fails
+  `invariant_NoUnsafePositionsOpened`.
+
+The vault suite reaches liquidations in its random runs; this was confirmed by forcing a failure
+on the first liquidation.
+
+## Static analysis
+
+[Slither](https://github.com/crytic/slither) 0.11.6 runs in CI on every push
+(`contracts/slither.config.json`) and fails on any medium or high finding. On the current
+contracts it reports nothing outside the triaged detectors below. Each of those was reviewed, and
+none points at a bug:
+
+| Detector | Where | Why it is not a bug |
+|---|---|---|
+| `weak-prng` (high) | `VaultEngine._rpow` | `n % 2` is the parity test of exponentiation by squaring, not randomness |
+| `incorrect-equality` (medium) | `VaultEngine` | Each is an exact zero check (`debt == 0`, `amount == 0`) or a full-repay test (`repaid == debt`), where equality is the intent |
+| `uninitialized-local` (medium) | `_checkSignatures.prev`, `liquidate.lost` | Zero is the intended starting value |
+| `divide-before-multiply` (medium) | `Shake.hash` | A ceiling division to whole blocks, followed by allocation |
+| `unused-return` (medium) | `VaultEngine._price`, `HybridAuth.check` | `getPrice` already reverts on stale prices, so its timestamp is not needed; the third return of `tryRecover` is diagnostic data |
+
+Low findings, not enforced in CI:
+- **Missing zero-address checks** in constructors and in `setAgent` and `setGuardian`. The deploy
+  script checks every address and the chain state after deployment, and the setters can only be
+  reached through the 48-hour governance timelock. Explicit checks will be added at the next
+  redeployment; changing the source now would make it differ from the verified, deployed
+  contracts.
+- **Events after external calls**: the calls go to the protocol's own `QUSD` and `VaultEngine`,
+  and every user entry point is `nonReentrant`.
+- **`block.timestamp` comparisons**: freshness and timelocks need wall-clock time; the few seconds
+  a block producer can shift it are far below the 60-second future drift and 5-minute windows.
 
 ## Known limitations and open items
 
