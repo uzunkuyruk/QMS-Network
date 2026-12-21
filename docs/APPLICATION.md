@@ -93,7 +93,11 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
    the council CLI refuses a report that does not match.
 7. **Services and app.**
    - Services: an oracle signer (median of 4 exchanges, ETH and BTC), a keeper that liquidates
-     with the stability pool and settles vaults after a shutdown, the agent and a council CLI.
+     with the stability pool, arbitrages the market back to $1 (buy and redeem below the peg,
+     PSM mint and sell above it) and settles vaults after a shutdown, the agent and a council
+     CLI. The oracle, the keeper and the agent run unattended from GitHub Actions.
+   - The site opens with a four-step start (wallet, network, test QMS, tWETH) that checks each
+     step live, next to public testnet activity counted from QMS Scan.
    - The web app re-verifies the latest price **in the browser**: the ECDSA signature, the
      ML-DSA-44 signature, and QMS finality. It shows the signed price history, a ratio preview
      for every vault action, and, when the price is stale, which actions the contracts still

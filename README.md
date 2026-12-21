@@ -113,8 +113,11 @@ checked against `@noble/post-quantum` vectors: valid signatures, tampered
   after dropping outliers; publishes nothing unless 3 sources agree within 1%. Signs each batch with
   ECDSA and ML-DSA-44. On testnet it runs from a GitHub Actions workflow that keeps itself alive.
 - **Keeper** (`services/src/keeper`): finds vaults below the liquidation ratio on every collateral and
-  liquidates them, with its own qUSD or through the stability pool. After a shutdown it fixes the
-  final prices, settles every vault and opens cash-out.
+  liquidates them, with its own qUSD or through the stability pool. It also holds the market pool
+  at $1 by arbitrage: below $1 it buys qUSD and redeems it against the riskiest healthy vault, above
+  $1 it mints through the PSM and sells. After a shutdown it fixes the final prices, settles every
+  vault and opens cash-out. On testnet it runs from a self-restarting GitHub Actions workflow
+  (`keeper.yml`), which also runs the risk agent once per run.
 - **AI risk agent** (`services/src/agent`): a deterministic risk model (EWMA volatility, 99% VaR and
   expected shortfall, crash scenarios, bad-debt simulation) computes the numbers. Claude
   (`claude-opus-5-5`) reviews the report for the council with structured output and flags

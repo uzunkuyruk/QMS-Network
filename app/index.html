@@ -19,6 +19,7 @@
           <span><em>q</em>USD</span>
         </a>
         <div class="links">
+          <a href="#start">Start</a>
           <a href="#vault">Vault</a>
           <a href="#peg">Peg</a>
           <a href="#oracle">Oracle</a>
@@ -38,7 +39,7 @@
           <h1>A dollar built to <em>outlive</em> ECDSA.</h1>
           <p class="lede">qUSD is an over-collateralized stablecoin, held at $1 by redemptions, a peg stability module, a savings rate and a stability pool. Every oracle price and every governance action carries two signatures, classic ECDSA and NIST's post-quantum ML-DSA-44. The contracts check both on-chain, and this page checks them again in your browser.</p>
           <div class="ctas">
-            <a class="btn" href="#vault">Open a vault <span aria-hidden="true">↓</span></a>
+            <a class="btn" href="#start">Start in 4 steps <span aria-hidden="true">↓</span></a>
             <a class="btn line" href="#oracle">Verify it yourself <span aria-hidden="true">↓</span></a>
           </div>
           <ul class="facts">
@@ -87,6 +88,49 @@
           <div><span class="mono-label">Savings rate</span><b id="s-save" class="skel">—</b><small id="s-save-sub"></small></div>
           <div><span class="mono-label">Bad debt</span><b id="s-bad" class="skel">—</b><small id="s-surplus"></small></div>
         </div>
+      </section>
+
+      <section id="start" class="block wrap">
+        <div class="eyebrow">00 · Start</div>
+        <h2>Try it in <em>four steps</em>.</h2>
+        <p class="intro">Everything runs on QMS Testnet with free tokens, so nothing here costs real money. You need a browser wallet such as MetaMask or Rabby. Each step turns green when it is done.</p>
+        <div class="start-grid">
+          <ol class="start-steps">
+            <li id="st-1">
+              <span class="num">1</span>
+              <div><b>Connect a wallet</b><small id="st-1-sub">MetaMask, Rabby or any EVM wallet.</small></div>
+              <button id="st-connect" class="btn ghost" type="button">Connect</button>
+            </li>
+            <li id="st-2">
+              <span class="num">2</span>
+              <div><b>Add QMS Testnet</b><small id="st-2-sub">Chain 19480 · rpc.testnet.qms.finance</small></div>
+              <button id="st-net" class="btn ghost" type="button">Add network</button>
+            </li>
+            <li id="st-3">
+              <span class="num">3</span>
+              <div><b>Get test QMS for gas</b><small id="st-3-sub">From the official QMS faucet. A small amount covers hundreds of transactions.</small></div>
+              <a id="st-faucet" class="btn ghost" href="https://faucet.testnet.qms.finance/" target="_blank" rel="noopener">Open faucet ↗</a>
+            </li>
+            <li id="st-4">
+              <span class="num">4</span>
+              <div><b>Get tWETH, open a vault</b><small id="st-4-sub">10 free tWETH a day. Deposit it, then borrow qUSD.</small></div>
+              <button id="st-weth" class="btn ghost" type="button">Get 10 tWETH</button>
+            </li>
+          </ol>
+          <div class="panel activity">
+            <div class="panel-head"><span class="mono-label">Testnet activity</span><span id="a-since" class="tiny"></span></div>
+            <div class="acts">
+              <div><b id="a-wallets" class="skel">—</b><small>wallets used qUSD</small></div>
+              <div><b id="a-txs" class="skel">—</b><small>transactions</small></div>
+              <div><b id="a-vaults" class="skel">—</b><small>vaults opened</small></div>
+              <div><b id="a-holders" class="skel">—</b><small>qUSD holders</small></div>
+              <div><b id="a-rounds" class="skel">—</b><small>signed oracle rounds</small></div>
+              <div><b id="a-gov" class="skel">—</b><small>governance changes executed</small></div>
+            </div>
+            <p class="tiny note">Counted from QMS Scan and the contracts, including the team's keeper and test wallets. Refreshes every 5 minutes.</p>
+          </div>
+        </div>
+        <p id="st-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <section id="vault" class="block wrap">

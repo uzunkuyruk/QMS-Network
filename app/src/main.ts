@@ -31,6 +31,7 @@ import {
   VaultEngineAbi,
 } from './abi';
 import { chainOf, loadDeployment, type Deployment } from './net';
+import { loadActivity } from './activity';
 import { findLogs } from './logs';
 import { latestUpdate, verifyUpdate, type UpdateRef } from './verify';
 
@@ -110,6 +111,7 @@ let updatedAt = 0;
 let maxAge = 3600;
 let feedState: FeedState = 'unknown';
 let lastRound = 0n;
+let govExecuted = 0;
 let verifiedRound = -1n;
 let history: Round[] = [];
 
@@ -817,9 +819,12 @@ async function loadGovernance() {
   const uri = new Map(logs.map((l) => [l.args.id!, l.args.reportURI!]));
   const sym = new Map(assets.map((a) => [a.token.toLowerCase(), a.sym]));
   const rows: string[] = [];
-  for (let i = n; i-- > 0n && rows.length < 10; ) {
+  let executed = 0;
+  for (let i = n; i-- > 0n; ) {
     const p = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposal', args: [i] });
     const st = STATUS[p.status] ?? 'None';
+    if (st === 'Executed') executed++;
+    if (rows.length >= 10) continue;
     const eta = p.eta ? new Date(Number(p.eta) * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
     const u = uri.get(i);
     const h = `${p.reportHash.slice(0, 10)}…`;
@@ -829,6 +834,8 @@ async function loadGovernance() {
       `<tr><td>${i}</td><td>${PARAMS[p.param] ?? p.param}${scope ? ` <span class="dim">· ${scope}</span>` : ''}</td><td>→ ${fmtParam(p.param, p.value)}</td><td><span class="pill ${st}">${st}</span></td><td>${eta}</td><td>${link}</td></tr>`,
     );
   }
+  govExecuted = executed;
+  set('a-gov', String(executed));
   $('props').innerHTML =
     rows.join('') ||
     '<tr><td colspan="6" class="dim">No proposals yet. The risk agent proposes only when its measured risk calls for a change; today\'s parameters are within its targets.</td></tr>';
@@ -889,6 +896,7 @@ async function onAccount() {
   renderGuard();
   renderShutdown();
   renderDesk();
+  void renderStart();
   targetsAt = 0;
   await Promise.allSettled([loadVault(), loadDesk(), tab === 'redeem' ? loadTargets() : undefined]);
 }
@@ -938,6 +946,82 @@ async function addToken() {
 
 const settle = (...ps: Promise<unknown>[]) => Promise.allSettled(ps);
 
+// ------------------------------------------------------------------ start and activity
+
+/** Marks each getting-started step done or next, from the wallet and the chain. */
+async function renderStart() {
+  const chainId = window.ethereum
+    ? await (window.ethereum.request({ method: 'eth_chainId' }) as Promise<string>).then((h) => Number(h), () => undefined)
+    : undefined;
+  const onNet = chainId === dep.chainId;
+  const [gas = 0n, weth = 0n, vault = 0n]: bigint[] = me && onNet
+    ? await Promise.all([
+        pub.getBalance({ address: me }),
+        rd<bigint>(dep.TestWETH, TestTokenAbi, 'balanceOf', [me]),
+        rd<readonly [bigint, bigint]>(dep.VaultEngine, VaultEngineAbi, 'vaults', [dep.TestWETH, me]).then((v) => v[0]),
+      ]).catch(() => [])
+    : [];
+  const done = [!!me, !!me && onNet, gas > 0n, weth > 0n || vault > 0n];
+  const next = done.indexOf(false);
+  done.forEach((d, i) => {
+    const li = $(`st-${i + 1}`);
+    li.classList.toggle('done', d);
+    li.classList.toggle('next', i === next);
+  });
+  $('st-1-sub').textContent = me ? `Connected as ${short(me)}.` : 'MetaMask, Rabby or any EVM wallet.';
+  $('st-connect').textContent = me ? 'Connected' : 'Connect';
+  $('st-2-sub').textContent = onNet ? 'Your wallet is on QMS Testnet.' : `Chain ${dep.chainId} · ${dep.rpc.replace(/^https?:\/\//, '')}`;
+  $('st-net').textContent = onNet ? 'On QMS Testnet' : 'Add network';
+  if (me && onNet) $('st-3-sub').textContent = gas > 0n ? `You have ${num(gas, 4)} QMS for gas.` : 'Your wallet has no QMS yet. Claim some, then come back.';
+  if (done[3]) {
+    $('st-4-sub').textContent = vault > 0n ? `Your vault holds ${num(vault, 3)} tWETH. Borrow qUSD below.` : `You have ${num(weth, 3)} tWETH. Deposit it below.`;
+    $('st-weth').textContent = 'Open the vault ↓';
+  } else {
+    $('st-weth').textContent = 'Get 10 tWETH';
+  }
+}
+
+async function addNetwork() {
+  if (!window.ethereum) return void ($('st-status').textContent = 'No browser wallet found. Install MetaMask or Rabby, then reload.');
+  const chain = chainOf(dep);
+  const w = wallet ?? createWalletClient({ chain, transport: custom(window.ethereum) });
+  try {
+    await w.switchChain({ id: chain.id });
+  } catch {
+    await w.addChain({ chain }).catch(() => ($('st-status').textContent = 'The wallet did not add the network.'));
+  }
+  void renderStart();
+}
+
+async function getWeth() {
+  if ($('st-4').classList.contains('done')) return void $('vault').scrollIntoView({ behavior: 'smooth' });
+  if (!wallet || !me) return void connect();
+  selectAsset(0);
+  await send('Get 10 tWETH', () => write(dep.TestWETH, TestTokenAbi, 'faucet', []), 'st-status');
+  void renderStart();
+}
+
+async function loadActivityPanel() {
+  const contracts = [dep.VaultEngine, dep.Market, dep.SavingsQUSD, dep.StabilityPool, dep.TestWETH, dep.TestWBTC, dep.TestUSDC, dep.QUSD].filter(Boolean) as Address[];
+  const vaults = Promise.all(
+    assets.map((a) =>
+      findLogs(pub, { address: dep.VaultEngine, event: VAULT_DEPOSIT, args: { token: a.token }, fromBlock: BigInt(dep.fromBlock ?? 0), explorerApi: dep.explorerApi }).then(
+        (logs) => new Set(logs.map((l) => (l.args.owner as Address).toLowerCase())).size,
+      ),
+    ),
+  ).then((n) => n.reduce((x, y) => x + y, 0));
+  set('a-rounds', lastRound.toString());
+  set('a-gov', String(govExecuted));
+  if (dep.fromBlock) $('a-since').textContent = `since block ${dep.fromBlock.toLocaleString('en-US')}`;
+  const [act, v] = await Promise.allSettled([dep.explorer ? loadActivity(dep.explorer, contracts, dep.QUSD) : Promise.reject(new Error('no explorer')), vaults]);
+  if (v.status === 'fulfilled') set('a-vaults', v.value.toLocaleString('en-US'));
+  if (act.status === 'fulfilled') {
+    set('a-wallets', act.value.wallets.toLocaleString('en-US'));
+    set('a-txs', act.value.transactions.toLocaleString('en-US'));
+    set('a-holders', act.value.holders.toLocaleString('en-US'));
+  }
+}
+
 async function main() {
   dep = await loadDeployment();
   const chain = chainOf(dep);
@@ -959,6 +1043,10 @@ async function main() {
     if (dep.TestUSDC) void send('Faucet', () => write(dep.TestUSDC!, TestTokenAbi, 'faucet', []), 'd-status');
   };
   $('addtoken').onclick = () => void addToken();
+  $('st-connect').onclick = () => void (me ? undefined : connect());
+  $('st-net').onclick = () => void addNetwork();
+  $('st-weth').onclick = () => void getWeth();
+  $('st-faucet').addEventListener('click', () => setTimeout(() => void renderStart(), 15_000));
   $('cash').onclick = () => void cashOut();
   $('max').onclick = fillMax;
   $('d-max').onclick = deskMax;
@@ -983,7 +1071,8 @@ async function main() {
   void loadHead();
   await settle(loadHistory(), loadFeed());
   void verifyLatestRound();
-  void settle(loadSystem(), loadGovernance());
+  void settle(loadSystem(), loadGovernance()).then(() => loadActivityPanel());
+  void renderStart();
 
   setInterval(() => void loadHead(), 10_000);
   setInterval(renderFreshness, 1_000);
@@ -995,7 +1084,8 @@ async function main() {
     await settle(loadSystem(), loadVault(), loadDesk());
     if (tab === 'redeem') void loadTargets();
   }, 20_000);
-  setInterval(() => void settle(loadGovernance()), 60_000);
+  setInterval(() => void settle(loadGovernance(), renderStart()), 60_000);
+  setInterval(() => void settle(loadActivityPanel()), 300_000);
 }
 
 main().catch((e) => {

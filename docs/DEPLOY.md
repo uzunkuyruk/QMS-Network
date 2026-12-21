@@ -159,12 +159,24 @@ On your own machine, the same one-shot mode works from cron:
 ```
 
 **Keeper.** It liquidates with its own qUSD when it has enough, and otherwise through the
-stability pool. After a global shutdown it fixes the final prices, settles every vault and opens
-cash-out.
+stability pool. It also arbitrages the qUSD/tWETH market back to $1 when the price leaves a 0.3%
+band (`PEG_BAND_BPS`): below $1 it buys qUSD with tWETH and redeems it against the riskiest
+healthy vault (`PEG_REDEEM=0` keeps the qUSD instead), above $1 it mints qUSD through the PSM
+with tUSDC and sells it. Each trade is at most `PEG_MAX_USD` (5,000) and sized with the pool's own
+formula; on testnet the keeper tops up tWETH and tUSDC from their faucets. After a global
+shutdown it fixes the final prices, settles every vault and opens cash-out.
 
 ```bash
 KEEPER_KEY=0x... npm run keeper
+KEEPER_KEY=0x... ONCE=1 npm run keeper   # one pass, then exit
 ```
+
+On testnet the keeper and the risk agent run from `.github/workflows/keeper.yml`, which restarts
+itself like the oracle workflow. Each run starts the agent once (it proposes only when a change
+passes the on-chain policy and no proposal for that parameter is already open, and commits the
+report of a new proposal under `services/reports`), then runs the keeper for about 5.3 hours.
+It needs the repository secrets `KEEPER_KEY` and, for the agent, `AGENT_KEY`; with
+`ANTHROPIC_API_KEY` Claude also reviews each report.
 
 **AI risk agent.** Do a dry run first: it writes the report and proposes nothing.
 
