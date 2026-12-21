@@ -30,7 +30,7 @@ contract RiskGovernorTest is HybridSigner {
         oracle.set(ETH, 3_000e18);
         weth = new MockERC20("WETH", 18);
         engine = new VaultEngine(IPriceOracle(address(oracle)), address(this), address(this), address(this));
-        engine.addCollateral(address(weth), ETH, 15_000, 13_000, 1_000, 10_000_000e18, 100e18, FEE_2PCT);
+        engine.addCollateral(address(weth), ETH, 15_000, 13_000, 1_000, 50, 10_000_000e18, 100e18, FEE_2PCT);
 
         council = _identity(IMLDSA44Verifier(address(verifier)), "council");
         mallory = _identity(IMLDSA44Verifier(address(verifier)), "mallory");

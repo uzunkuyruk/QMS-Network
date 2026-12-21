@@ -39,7 +39,8 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
                 councilPk: council.pk,
                 agent: agent,
                 guardian: makeAddr("guardian"),
-                treasury: makeAddr("treasury")
+                treasury: makeAddr("treasury"),
+                verifier: address(0)
             }),
             address(this)
         );
@@ -109,8 +110,7 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
 
         // 5. The keeper liquidates half the debt at a 10% bonus.
         vm.prank(keeper);
-        (uint256 repaid, uint256 seized) =
-            sys.engine.liquidate(address(sys.weth), alice, type(uint256).max, keeper);
+        (uint256 repaid, uint256 seized) = sys.engine.liquidate(address(sys.weth), alice, type(uint256).max, keeper);
         console2.log("liquidation: repaid qUSD", repaid / 1e18, "seized milli-tWETH", seized / 1e15);
         assertApproxEqAbs(repaid, 750e18, 1e15);
         assertGt(sys.engine.collateralRatioBps(address(sys.weth), alice), 13_000);
@@ -118,9 +118,8 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
         // 6. The AI agent reacts: raise the minimum ratio 150% -> 160%, with its report hash.
         bytes32 report = keccak256("stress: 30d ETH vol 92%, 1-day 99% VaR 21%; raise MCR to 160%");
         vm.prank(agent);
-        uint256 id = sys.governor.proposeParam(
-            address(sys.weth), VaultEngine.Param.MinCollateralRatio, 16_000, report, "ipfs://report"
-        );
+        uint256 id = sys.governor
+            .proposeParam(address(sys.weth), VaultEngine.Param.MinCollateralRatio, 16_000, report, "ipfs://report");
 
         // 7. The human council approves with ECDSA + ML-DSA-44. Risk-reducing: 1 hour.
         sys.governor.approve(id, _council(RiskGovernor.Action.ApproveProposal, bytes32(id)));
@@ -130,11 +129,12 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
 
         // 8. Emergency: the council stops new borrowing at once.
         bytes memory pause = abi.encodeCall(VaultEngine.setMintPaused, (address(sys.weth), true));
-        sys.governor.emergencyCall(
-            address(sys.engine),
-            pause,
-            _council(RiskGovernor.Action.EmergencyCall, keccak256(abi.encode(address(sys.engine), pause)))
-        );
+        sys.governor
+            .emergencyCall(
+                address(sys.engine),
+                pause,
+                _council(RiskGovernor.Action.EmergencyCall, keccak256(abi.encode(address(sys.engine), pause)))
+            );
         _price(1_910e18);
         vm.prank(keeper);
         vm.expectRevert(VaultEngine.MintingPaused.selector);
@@ -146,5 +146,52 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
         uint256 rhs = qusd.totalSupply() + sys.engine.surplus();
         assertGe(lhs + 1, rhs);
         assertLe(lhs - rhs, 1e9);
+    }
+
+    /// The AI agent proposes a global parameter (the savings rate), the council approves it,
+    /// and later the council stops the whole system with one hybrid-signed emergency call.
+    function test_SavingsRateGovernanceAndEmergencyShutdown() public {
+        _price(3_000e18);
+        address alice = makeAddr("alice");
+        vm.startPrank(alice);
+        sys.weth.faucet();
+        sys.weth.approve(address(sys.engine), type(uint256).max);
+        sys.engine.deposit(address(sys.weth), 10e18, alice);
+        sys.engine.borrow(address(sys.weth), 10_000e18, alice);
+        qusd.approve(address(sys.savings), type(uint256).max);
+        sys.savings.deposit(5_000e18, alice);
+        vm.stopPrank();
+
+        // Lowering the savings rate reduces risk, so it waits only the short delay.
+        vm.prank(agent);
+        uint256 id =
+            sys.governor.proposeParam(address(0), VaultEngine.Param.SavingsRate, 1e27, keccak256("r"), "ipfs://r");
+        sys.governor.approve(id, _council(RiskGovernor.Action.ApproveProposal, bytes32(id)));
+        vm.warp(block.timestamp + 1 hours);
+        _price(3_000e18);
+        sys.governor.execute(id);
+        assertEq(sys.engine.savingsRate(), 1e27);
+
+        bytes memory stop = abi.encodeCall(VaultEngine.shutdown, ());
+        sys.governor
+            .emergencyCall(
+                address(sys.engine),
+                stop,
+                _council(RiskGovernor.Action.EmergencyCall, keccak256(abi.encode(address(sys.engine), stop)))
+            );
+        assertGt(sys.engine.shutdownAt(), 0);
+        assertEq(sys.engine.finalPrice(address(sys.weth)), 3_000e18);
+
+        sys.engine.settleVault(address(sys.weth), alice);
+        sys.engine.fixCash();
+        uint256 shares = sys.savings.balanceOf(alice);
+        vm.startPrank(alice);
+        sys.savings.redeem(shares, alice, alice);
+        uint256 bal = qusd.balanceOf(alice);
+        sys.engine.cash(bal, alice);
+        vm.stopPrank();
+        // Alice holds all the qUSD, so she gets all the backing: $10,000 of ETH
+        uint256 expected = uint256(10_000e18) * 1e18 / 3_000e18;
+        assertApproxEqRel(sys.weth.balanceOf(alice), expected, 1e13); // plus an hour of fees
     }
 }

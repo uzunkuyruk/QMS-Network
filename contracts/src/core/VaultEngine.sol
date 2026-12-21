@@ -11,12 +11,22 @@ import {IPriceOracle} from "../interfaces/IPriceOracle.sol";
 
 /// @title VaultEngine
 /// @notice Collateralized debt positions that mint qUSD.
-/// @dev Accounting identity, kept up to rounding in the protocol's favour:
-///          sum(vault debt) + badDebt == qUSD.totalSupply() + surplus
+/// @dev Accounting identity before shutdown, kept up to rounding in the protocol's favour:
+///          sum(vault debt) + psmDebt + badDebt == qUSD.totalSupply() + surplus
 ///      Debt is stored normalized by a per-collateral rate accumulator (ray) that grows with
 ///      the stability fee; fees accrue to `surplus`, which first absorbs bad debt.
 ///      The engine never trusts a price it cannot read: a stale or frozen oracle feed makes
 ///      every price-dependent action revert (fail closed).
+///
+///      Peg mechanisms:
+///      - Redemption: anyone may hand in qUSD against a healthy vault and receive $1 of its
+///        collateral per qUSD at the oracle price, minus a redemption fee that stays in the
+///        vault as the owner's compensation. This puts a floor under the qUSD price.
+///      - PSM: a capped 1:1 swap between qUSD and a reference stablecoin.
+///      - Savings: qUSD holders can earn a rate paid out of stability fees only, so savings
+///        can never create bad debt.
+///      - Global shutdown: the governor can stop the system; every vault is settled at a fixed
+///        price and qUSD holders redeem a pro-rata share of the remaining backing.
 contract VaultEngine is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -26,7 +36,11 @@ contract VaultEngine is ReentrancyGuard {
         LiquidationBonus,
         DebtCeiling,
         MinDebt,
-        StabilityFee
+        StabilityFee,
+        RedemptionFee, // per collateral, bps of the redeemed amount, left to the vault owner
+        SavingsRate, // global (token = 0): per-second rate, ray
+        PsmCeiling, // global: max qUSD minted through the PSM
+        PsmFee // global: bps charged on each PSM swap
     }
 
     struct Collateral {
@@ -37,7 +51,9 @@ contract VaultEngine is ReentrancyGuard {
         uint16 minCollateralRatioBps; // borrowing and withdrawals must keep at least this ratio
         uint16 liquidationRatioBps; // below this a vault can be liquidated
         uint16 liquidationBonusBps; // collateral premium paid to liquidators
+        uint16 redemptionFeeBps; // share of redeemed collateral left to the vault owner
         uint64 lastDrip;
+        uint64 debtVaults; // vaults with non-zero debt; all must be settled after shutdown
         uint128 debtCeiling; // qUSD, 18 decimals
         uint128 minDebt; // qUSD, a vault holds 0 or at least this much debt
         uint256 stabilityFee; // per-second growth factor, ray
@@ -57,6 +73,11 @@ contract VaultEngine is ReentrancyGuard {
     uint256 public constant CLOSE_FACTOR_BPS = 5_000;
     /// @notice ~100% APR. Hard cap on the stability fee.
     uint256 public constant MAX_STABILITY_FEE = 1_000_000_021_979_553_151_239_153_027;
+    /// @notice ~20% APR. Hard cap on the savings rate.
+    uint256 public constant MAX_SAVINGS_RATE = 1_000_000_005_781_378_656_804_591_713;
+    /// @notice After a shutdown, if a feed never recovers, the governor may set its final
+    ///         price once this much time has passed.
+    uint64 public constant PRICE_FALLBACK_DELAY = 3 days;
 
     QUSD public immutable qusd;
     IPriceOracle public immutable oracle;
@@ -67,6 +88,25 @@ contract VaultEngine is ReentrancyGuard {
 
     uint256 public surplus;
     uint256 public badDebt;
+
+    // savings
+    address public savings;
+    uint256 public savingsRate = RAY;
+    uint64 public savingsLastPaid;
+
+    // peg stability module
+    address public psmGem;
+    uint256 internal _psmScale;
+    uint256 public psmDebt;
+    uint256 public psmCeiling;
+    uint16 public psmFeeBps;
+
+    // global shutdown
+    uint64 public shutdownAt;
+    bool public cashReady;
+    uint256 public cashSupply;
+    mapping(address token => uint256) public finalPrice;
+    mapping(address token => uint256) public backing;
 
     mapping(address token => Collateral) internal _collaterals;
     address[] public collateralTokens;
@@ -94,6 +134,18 @@ contract VaultEngine is ReentrancyGuard {
     event GovernorTransferred(address indexed governor);
     event GuardianSet(address indexed guardian);
     event TreasurySet(address indexed treasury);
+    event Redeem(
+        address indexed token, address indexed owner, address indexed redeemer, uint256 amount, uint256 collateralOut
+    );
+    event SavingsSet(address indexed savings);
+    event SavingsPaid(uint256 paid, uint256 owed);
+    event PsmGemSet(address indexed gem);
+    event PsmSwap(address indexed account, bool indexed sell, uint256 gemAmount, uint256 qusdAmount, uint256 fee);
+    event Shutdown(uint64 at);
+    event FinalPriceSet(address indexed token, uint256 price);
+    event VaultSettled(address indexed token, address indexed owner, uint256 debt, uint256 collateralTaken);
+    event CashReady(uint256 supply);
+    event Cash(address indexed account, uint256 amount);
 
     error OnlyGovernor();
     error OnlyGuardian();
@@ -107,6 +159,18 @@ contract VaultEngine is ReentrancyGuard {
     error DebtCeilingExceeded();
     error DustDebt();
     error InsufficientCollateral();
+    error NotRedeemable();
+    error Slippage();
+    error OnlySavings();
+    error AlreadySet();
+    error PsmDisabled();
+    error PsmCeilingExceeded();
+    error IsShutdown();
+    error NotShutdown();
+    error NoFinalPrice();
+    error TooEarly();
+    error NotSettled();
+    error CashNotReady();
 
     constructor(IPriceOracle oracle_, address governor_, address guardian_, address treasury_) {
         oracle = oracle_;
@@ -129,9 +193,14 @@ contract VaultEngine is ReentrancyGuard {
         _;
     }
 
+    modifier live() {
+        if (shutdownAt != 0) revert IsShutdown();
+        _;
+    }
+
     // ------------------------------------------------------------------ user actions
 
-    function deposit(address token, uint256 amount, address onBehalf) external nonReentrant known(token) {
+    function deposit(address token, uint256 amount, address onBehalf) external nonReentrant live known(token) {
         if (amount == 0) revert ZeroAmount();
         vaults[token][onBehalf].collateral += amount;
         _collaterals[token].totalCollateral += amount;
@@ -146,19 +215,22 @@ contract VaultEngine is ReentrancyGuard {
         if (amount > v.collateral) revert InsufficientCollateral();
         v.collateral -= amount;
         c.totalCollateral -= amount;
-        if (v.normDebt != 0 && !_isSafe(c, v, c.minCollateralRatioBps)) revert Unsafe();
+        if (v.normDebt != 0) {
+            // After a shutdown a vault must be settled before its collateral can leave.
+            if (shutdownAt != 0) revert NotSettled();
+            if (!_isSafe(c, v, c.minCollateralRatioBps)) revert Unsafe();
+        }
         IERC20(token).safeTransfer(to, amount);
         emit Withdraw(token, msg.sender, to, amount);
     }
 
-    function borrow(address token, uint256 amount, address to) external nonReentrant known(token) {
+    function borrow(address token, uint256 amount, address to) external nonReentrant live known(token) {
         if (amount == 0) revert ZeroAmount();
         Collateral storage c = _drip(token);
         if (c.mintPaused) revert MintingPaused();
         Vault storage v = vaults[token][msg.sender];
         uint256 norm = Math.mulDiv(amount, RAY, c.rate, Math.Rounding.Ceil);
-        v.normDebt += norm;
-        c.totalNormDebt += norm;
+        _setNorm(c, v, v.normDebt + norm);
         if (_debtOf(c.totalNormDebt, c.rate) > c.debtCeiling) revert DebtCeilingExceeded();
         if (_debtOf(v.normDebt, c.rate) < c.minDebt) revert DustDebt();
         if (!_isSafe(c, v, c.minCollateralRatioBps)) revert Unsafe();
@@ -171,6 +243,7 @@ contract VaultEngine is ReentrancyGuard {
     function repay(address token, address owner, uint256 amount)
         external
         nonReentrant
+        live
         known(token)
         returns (uint256 paid)
     {
@@ -187,8 +260,7 @@ contract VaultEngine is ReentrancyGuard {
             norm = Math.mulDiv(amount, RAY, c.rate);
             if (_debtOf(v.normDebt - norm, c.rate) < c.minDebt) revert DustDebt();
         }
-        v.normDebt -= norm;
-        c.totalNormDebt -= norm;
+        _setNorm(c, v, v.normDebt - norm);
         qusd.burn(msg.sender, paid);
         emit Repay(token, owner, msg.sender, paid);
     }
@@ -199,6 +271,7 @@ contract VaultEngine is ReentrancyGuard {
     function liquidate(address token, address owner, uint256 maxRepay, address to)
         external
         nonReentrant
+        live
         known(token)
         returns (uint256 repaid, uint256 seized)
     {
@@ -208,8 +281,7 @@ contract VaultEngine is ReentrancyGuard {
 
         uint256 debt = _debtOf(v.normDebt, c.rate);
         uint256 norm = repaid == debt ? v.normDebt : Math.mulDiv(repaid, RAY, c.rate);
-        v.normDebt -= norm;
-        c.totalNormDebt -= norm;
+        _setNorm(c, v, v.normDebt - norm);
         v.collateral -= seized;
         c.totalCollateral -= seized;
 
@@ -218,8 +290,7 @@ contract VaultEngine is ReentrancyGuard {
             // No collateral left behind the remaining debt: write it off as bad debt.
             lost = _debtOf(v.normDebt, c.rate);
             badDebt += lost;
-            c.totalNormDebt -= v.normDebt;
-            v.normDebt = 0;
+            _setNorm(c, v, 0);
         } else if (v.normDebt != 0 && _debtOf(v.normDebt, c.rate) < c.minDebt) {
             revert DustDebt();
         }
@@ -254,6 +325,200 @@ contract VaultEngine is ReentrancyGuard {
         }
     }
 
+    // ------------------------------------------------------------------ redemption
+
+    /// @notice Redeems qUSD at face value against `owner`'s vault: burns up to `amount` of the
+    ///         caller's qUSD, cancels the same amount of the vault's debt and pays out that many
+    ///         dollars of collateral at the oracle price, minus the redemption fee, which stays
+    ///         in the vault. The vault must be above its liquidation ratio (unsafe vaults are
+    ///         liquidated instead), so a redemption always raises its collateral ratio and the
+    ///         owner's equity: the owner is paid, not harmed.
+    /// @return redeemed The qUSD burned.
+    /// @return out The collateral paid to `to`.
+    function redeem(address token, address owner, uint256 amount, uint256 minOut, address to)
+        external
+        nonReentrant
+        live
+        known(token)
+        returns (uint256 redeemed, uint256 out)
+    {
+        if (amount == 0) revert ZeroAmount();
+        Collateral storage c = _drip(token);
+        Vault storage v = vaults[token][owner];
+        uint256 price = _price(c);
+        uint256 debt = _debtOf(v.normDebt, c.rate);
+        if (debt == 0 || _value(c, v.collateral, price) * BPS < debt * c.liquidationRatioBps) revert NotRedeemable();
+
+        uint256 norm;
+        if (amount >= debt) {
+            redeemed = debt;
+            norm = v.normDebt;
+        } else {
+            redeemed = amount;
+            norm = Math.mulDiv(amount, RAY, c.rate);
+            if (_debtOf(v.normDebt - norm, c.rate) < c.minDebt) revert DustDebt();
+        }
+        out = Math.mulDiv(redeemed * (BPS - c.redemptionFeeBps) / BPS, 10 ** c.decimals, price);
+        if (out < minOut) revert Slippage();
+
+        _setNorm(c, v, v.normDebt - norm);
+        v.collateral -= out; // cannot underflow: the vault holds over 105% of its debt
+        c.totalCollateral -= out;
+        qusd.burn(msg.sender, redeemed);
+        IERC20(token).safeTransfer(to, out);
+        emit Redeem(token, owner, msg.sender, redeemed, out);
+    }
+
+    // ------------------------------------------------------------------ peg stability module
+
+    /// @notice Sells `gemAmount` of the reference stablecoin for qUSD, 1:1 minus the PSM fee.
+    function psmSell(uint256 gemAmount, address to) external nonReentrant live returns (uint256 out) {
+        if (psmGem == address(0)) revert PsmDisabled();
+        if (gemAmount == 0) revert ZeroAmount();
+        uint256 value = gemAmount * _psmScale;
+        uint256 fee = value * psmFeeBps / BPS;
+        psmDebt += value;
+        if (psmDebt > psmCeiling) revert PsmCeilingExceeded();
+        surplus += fee;
+        out = value - fee;
+        IERC20(psmGem).safeTransferFrom(msg.sender, address(this), gemAmount);
+        qusd.mint(to, out);
+        emit PsmSwap(msg.sender, true, gemAmount, out, fee);
+    }
+
+    /// @notice Buys `gemAmount` of the reference stablecoin with qUSD, 1:1 plus the PSM fee.
+    function psmBuy(uint256 gemAmount, address to) external nonReentrant live returns (uint256 cost) {
+        if (psmGem == address(0)) revert PsmDisabled();
+        if (gemAmount == 0) revert ZeroAmount();
+        uint256 value = gemAmount * _psmScale;
+        uint256 fee = value * psmFeeBps / BPS;
+        psmDebt -= value; // reverts if the PSM holds less
+        surplus += fee;
+        cost = value + fee;
+        qusd.burn(msg.sender, cost);
+        IERC20(psmGem).safeTransfer(to, gemAmount);
+        emit PsmSwap(msg.sender, false, gemAmount, cost, fee);
+    }
+
+    // ------------------------------------------------------------------ savings
+
+    /// @notice Pays the savings contract its interest since the last payment, out of accrued
+    ///         stability fees only. Interest the fees cannot cover is not paid, so savings can
+    ///         never create bad debt.
+    function paySavings() external returns (uint256 paid) {
+        if (msg.sender != savings) revert OnlySavings();
+        paid = _accrueSavings();
+        if (paid != 0) qusd.mint(savings, paid);
+    }
+
+    /// @dev Books the savings interest due at the current rate; the caller mints it.
+    function _accrueSavings() internal returns (uint256 paid) {
+        uint256 dt = block.timestamp - savingsLastPaid;
+        if (savings == address(0) || shutdownAt != 0 || dt == 0) return 0;
+        savingsLastPaid = uint64(block.timestamp);
+        uint256 owed = Math.mulDiv(qusd.balanceOf(savings), _rpow(savingsRate, dt) - RAY, RAY);
+        if (owed == 0) return 0;
+        uint256 n = collateralTokens.length;
+        for (uint256 i; i < n; ++i) {
+            _drip(collateralTokens[i]);
+        }
+        settle();
+        paid = Math.min(owed, surplus);
+        surplus -= paid;
+        emit SavingsPaid(paid, owed);
+    }
+
+    // ------------------------------------------------------------------ global shutdown
+
+    /// @notice Stops the system for good. Fees stop accruing, every price-dependent action
+    ///         stops, and each collateral's final price is taken from the oracle (or later,
+    ///         see `fixPrice` and `setFinalPrice`).
+    function shutdown() external onlyGovernor live {
+        uint256 n = collateralTokens.length;
+        for (uint256 i; i < n; ++i) {
+            address t = collateralTokens[i];
+            Collateral storage c = _drip(t);
+            try oracle.getPrice(c.feedId) returns (uint256 p, uint256) {
+                if (p != 0) {
+                    finalPrice[t] = p;
+                    emit FinalPriceSet(t, p);
+                }
+            } catch {}
+        }
+        shutdownAt = uint64(block.timestamp);
+        emit Shutdown(shutdownAt);
+    }
+
+    /// @notice Sets a final price the oracle could not provide at shutdown, once it recovers.
+    function fixPrice(address token) external known(token) {
+        if (shutdownAt == 0) revert NotShutdown();
+        if (finalPrice[token] != 0) revert AlreadySet();
+        uint256 p = _price(_collaterals[token]);
+        finalPrice[token] = p;
+        emit FinalPriceSet(token, p);
+    }
+
+    /// @notice Last resort if a feed never recovers after a shutdown.
+    function setFinalPrice(address token, uint256 price) external onlyGovernor known(token) {
+        if (shutdownAt == 0) revert NotShutdown();
+        if (finalPrice[token] != 0) revert AlreadySet();
+        if (block.timestamp < shutdownAt + PRICE_FALLBACK_DELAY) revert TooEarly();
+        if (price == 0) revert BadParams();
+        finalPrice[token] = price;
+        emit FinalPriceSet(token, price);
+    }
+
+    /// @notice Settles a vault at the final price: its debt is cancelled against collateral
+    ///         worth that debt (or all of it, if less), which becomes backing for qUSD holders.
+    ///         The owner keeps the rest and can withdraw it. Anyone may call this.
+    function settleVault(address token, address owner) external nonReentrant known(token) {
+        if (shutdownAt == 0) revert NotShutdown();
+        uint256 p = finalPrice[token];
+        if (p == 0) revert NoFinalPrice();
+        Collateral storage c = _collaterals[token];
+        Vault storage v = vaults[token][owner];
+        if (v.normDebt == 0) revert ZeroAmount();
+        uint256 debt = _debtOf(v.normDebt, c.rate);
+        uint256 take = Math.min(Math.mulDiv(debt, 10 ** c.decimals, p, Math.Rounding.Ceil), v.collateral);
+        v.collateral -= take;
+        c.totalCollateral -= take;
+        backing[token] += take;
+        _setNorm(c, v, 0);
+        emit VaultSettled(token, owner, debt, take);
+    }
+
+    /// @notice Once every vault is settled, fixes the qUSD supply that shares the backing.
+    function fixCash() external {
+        if (shutdownAt == 0) revert NotShutdown();
+        if (cashReady) revert AlreadySet();
+        uint256 n = collateralTokens.length;
+        for (uint256 i; i < n; ++i) {
+            if (_collaterals[collateralTokens[i]].debtVaults != 0) revert NotSettled();
+        }
+        if (psmGem != address(0)) {
+            backing[psmGem] = psmDebt / _psmScale;
+            psmDebt = 0;
+        }
+        cashReady = true;
+        cashSupply = qusd.totalSupply();
+        emit CashReady(cashSupply);
+    }
+
+    /// @notice Burns `amount` qUSD for its pro-rata share of every backing asset.
+    function cash(uint256 amount, address to) external nonReentrant {
+        if (!cashReady) revert CashNotReady();
+        if (amount == 0) revert ZeroAmount();
+        qusd.burn(msg.sender, amount);
+        uint256 n = collateralTokens.length;
+        for (uint256 i; i <= n; ++i) {
+            address t = i < n ? collateralTokens[i] : psmGem;
+            if (t == address(0)) continue;
+            uint256 x = Math.mulDiv(backing[t], amount, cashSupply);
+            if (x != 0) IERC20(t).safeTransfer(to, x);
+        }
+        emit Cash(msg.sender, amount);
+    }
+
     // ------------------------------------------------------------------ system accounting
 
     /// @notice Accrues stability fees for `token`.
@@ -271,7 +536,7 @@ contract VaultEngine is ReentrancyGuard {
     }
 
     /// @notice Mints accrued fees to the treasury, after covering bad debt.
-    function claimSurplus() external {
+    function claimSurplus() external live {
         settle();
         uint256 x = surplus;
         if (x == 0) return;
@@ -281,7 +546,7 @@ contract VaultEngine is ReentrancyGuard {
     }
 
     /// @notice Anyone can burn qUSD to cover bad debt (a backstop of last resort).
-    function recapitalize(uint256 amount) external {
+    function recapitalize(uint256 amount) external live {
         amount = Math.min(amount, badDebt);
         if (amount == 0) revert ZeroAmount();
         badDebt -= amount;
@@ -292,7 +557,7 @@ contract VaultEngine is ReentrancyGuard {
     function _drip(address token) internal returns (Collateral storage c) {
         c = _collaterals[token];
         uint256 dt = block.timestamp - c.lastDrip;
-        if (dt == 0) return c;
+        if (dt == 0 || shutdownAt != 0) return c;
         uint256 old = c.rate;
         uint256 fresh = Math.mulDiv(old, _rpow(c.stabilityFee, dt), RAY);
         uint256 fees = Math.mulDiv(c.totalNormDebt, fresh - old, RAY);
@@ -309,6 +574,15 @@ contract VaultEngine is ReentrancyGuard {
             x = Math.mulDiv(x, x, RAY);
             if (n % 2 != 0) z = Math.mulDiv(z, x, RAY);
         }
+    }
+
+    /// @dev The single place a vault's debt changes, so the debt-vault count stays exact.
+    function _setNorm(Collateral storage c, Vault storage v, uint256 norm) internal {
+        uint256 old = v.normDebt;
+        if (old == 0 && norm != 0) ++c.debtVaults;
+        else if (old != 0 && norm == 0) --c.debtVaults;
+        c.totalNormDebt = c.totalNormDebt - old + norm;
+        v.normDebt = norm;
     }
 
     function _price(Collateral storage c) internal view returns (uint256 price) {
@@ -358,6 +632,12 @@ contract VaultEngine is ReentrancyGuard {
         return _value(c, vaults[token][owner].collateral, _price(c)) * BPS / debt;
     }
 
+    /// @notice Interest the savings contract would be owed now, before the fee cap.
+    function savingsOwed() external view returns (uint256) {
+        if (savings == address(0) || shutdownAt != 0) return 0;
+        return Math.mulDiv(qusd.balanceOf(savings), _rpow(savingsRate, block.timestamp - savingsLastPaid) - RAY, RAY);
+    }
+
     function totalDebt(address token) external view returns (uint256) {
         return _debtOf(_collaterals[token].totalNormDebt, currentRate(token));
     }
@@ -370,10 +650,11 @@ contract VaultEngine is ReentrancyGuard {
         uint16 minCollateralRatioBps,
         uint16 liquidationRatioBps,
         uint16 liquidationBonusBps,
+        uint16 redemptionFeeBps,
         uint128 debtCeiling,
         uint128 minDebt,
         uint256 stabilityFee
-    ) external onlyGovernor {
+    ) external onlyGovernor live {
         Collateral storage c = _collaterals[token];
         if (c.enabled) revert CollateralExists();
         uint8 dec = IERC20Metadata(token).decimals();
@@ -384,6 +665,7 @@ contract VaultEngine is ReentrancyGuard {
         c.minCollateralRatioBps = minCollateralRatioBps;
         c.liquidationRatioBps = liquidationRatioBps;
         c.liquidationBonusBps = liquidationBonusBps;
+        c.redemptionFeeBps = redemptionFeeBps;
         c.debtCeiling = debtCeiling;
         c.minDebt = minDebt;
         c.stabilityFee = stabilityFee;
@@ -396,25 +678,51 @@ contract VaultEngine is ReentrancyGuard {
 
     /// @notice Sets one risk parameter. The engine enforces structural sanity; the
     ///         RiskGovernor enforces how far and how often parameters may move.
-    function setParam(address token, Param p, uint256 value) external onlyGovernor known(token) {
+    function setParam(address token, Param p, uint256 value) external onlyGovernor live {
+        if (p >= Param.SavingsRate) {
+            if (token != address(0)) revert BadParams();
+            _setGlobal(p, value);
+            emit ParamSet(token, p, value);
+            return;
+        }
+        if (!_collaterals[token].enabled) revert UnknownCollateral();
         Collateral storage c = _drip(token);
         if (p == Param.MinCollateralRatio) c.minCollateralRatioBps = _u16(value);
         else if (p == Param.LiquidationRatio) c.liquidationRatioBps = _u16(value);
         else if (p == Param.LiquidationBonus) c.liquidationBonusBps = _u16(value);
         else if (p == Param.DebtCeiling) c.debtCeiling = _u128(value);
         else if (p == Param.MinDebt) c.minDebt = _u128(value);
+        else if (p == Param.RedemptionFee) c.redemptionFeeBps = _u16(value);
         else c.stabilityFee = value;
         _validate(c);
         emit ParamSet(token, p, value);
     }
 
+    function _setGlobal(Param p, uint256 value) internal {
+        if (p == Param.SavingsRate) {
+            if (value < RAY || value > MAX_SAVINGS_RATE) revert BadParams();
+            uint256 paid = _accrueSavings(); // interest so far is due at the old rate
+            savingsRate = value;
+            if (paid != 0) qusd.mint(savings, paid);
+        } else if (p == Param.PsmCeiling) {
+            psmCeiling = _u128(value);
+        } else {
+            if (value > 100) revert BadParams(); // at most 1%
+            psmFeeBps = uint16(value);
+        }
+    }
+
     function getParam(address token, Param p) external view returns (uint256) {
+        if (p == Param.SavingsRate) return savingsRate;
+        if (p == Param.PsmCeiling) return psmCeiling;
+        if (p == Param.PsmFee) return psmFeeBps;
         Collateral storage c = _collaterals[token];
         if (p == Param.MinCollateralRatio) return c.minCollateralRatioBps;
         if (p == Param.LiquidationRatio) return c.liquidationRatioBps;
         if (p == Param.LiquidationBonus) return c.liquidationBonusBps;
         if (p == Param.DebtCeiling) return c.debtCeiling;
         if (p == Param.MinDebt) return c.minDebt;
+        if (p == Param.RedemptionFee) return c.redemptionFeeBps;
         return c.stabilityFee;
     }
 
@@ -425,6 +733,26 @@ contract VaultEngine is ReentrancyGuard {
         }
         _collaterals[token].mintPaused = paused;
         emit MintPaused(token, paused);
+    }
+
+    /// @notice Wires the savings contract, once.
+    function setSavings(address s) external onlyGovernor {
+        if (savings != address(0)) revert AlreadySet();
+        if (s == address(0)) revert BadParams();
+        savings = s;
+        savingsLastPaid = uint64(block.timestamp);
+        emit SavingsSet(s);
+    }
+
+    /// @notice Wires the PSM's reference stablecoin, once. The PSM stays closed until the
+    ///         governor raises its ceiling.
+    function setPsmGem(address gem) external onlyGovernor {
+        if (psmGem != address(0)) revert AlreadySet();
+        uint8 dec = IERC20Metadata(gem).decimals();
+        if (dec > 18 || _collaterals[gem].enabled) revert BadParams();
+        psmGem = gem;
+        _psmScale = 10 ** (18 - dec);
+        emit PsmGemSet(gem);
     }
 
     function setGuardian(address g) external onlyGovernor {
@@ -450,8 +778,8 @@ contract VaultEngine is ReentrancyGuard {
         uint256 liq = c.liquidationRatioBps;
         if (
             liq < 10_500 || c.minCollateralRatioBps < liq + 500 || c.minCollateralRatioBps > 50_000
-                || BPS + c.liquidationBonusBps + 200 > liq || c.liquidationBonusBps > 2_000
-                || c.stabilityFee < RAY || c.stabilityFee > MAX_STABILITY_FEE
+                || BPS + c.liquidationBonusBps + 200 > liq || c.liquidationBonusBps > 2_000 || c.stabilityFee < RAY
+                || c.stabilityFee > MAX_STABILITY_FEE || c.redemptionFeeBps < 10 || c.redemptionFeeBps > 500
         ) revert BadParams();
     }
 

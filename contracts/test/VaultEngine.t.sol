@@ -31,7 +31,7 @@ contract VaultEngineTest is Test {
         engine = new VaultEngine(IPriceOracle(address(oracle)), gov, guardian, treasury);
         qusd = engine.qusd();
         vm.prank(gov);
-        engine.addCollateral(address(weth), ETH, 15_000, 13_000, 1_000, 10_000_000e18, 100e18, FEE_2PCT);
+        engine.addCollateral(address(weth), ETH, 15_000, 13_000, 1_000, 50, 10_000_000e18, 100e18, FEE_2PCT);
 
         weth.mint(alice, 100e18);
         vm.prank(alice);
