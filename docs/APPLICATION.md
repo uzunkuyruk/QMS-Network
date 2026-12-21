@@ -25,7 +25,9 @@ council approves, and on-chain policy bounds.
   redemption have all been used on-chain;
 - the AI agent's first proposal (minimum ratio 150% → 160%) is on-chain with its report hash, and
   the council approved it with a hybrid signature
-  (https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09);
+  (https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09),
+  and after the 1-hour timelock it was executed
+  (https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009);
 - governance belongs to `RiskGovernor`, and the deployer has no powers left.
 
 | Contract | Address |

@@ -29,7 +29,8 @@ The testnet deployment is in real use. There are ETH and BTC vaults, a qUSD/tWET
 the stability pool, a PSM swap, and a redemption against another user's vault. The AI agent's first proposal (minimum ratio 150% → 160%,
 [report](services/reports/0x2cabe3c3edb210654350f8ea099e8096fdf8f1b2c32c7d765ecb2a06e54f460f.json)) went on-chain in
 [`0x0580d572…6beb1`](https://testnet.qmsscan.io/tx/0x0580d5729587c2fc86f53dc1408e9938e1029cc775bf4cb0eb44af11f1e6beb1). The council approved it with a hybrid signature in
-[`0xc532109b…e6d09`](https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09).
+[`0xc532109b…e6d09`](https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09), and after the 1-hour timelock it was executed in
+[`0x9fa8252e…f1009`](https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009). The minimum ratio is now 160%.
 
 | Contract | Address |
 |---|---|
@@ -94,7 +95,7 @@ docs/        Architecture, security model, deployment, Builder Program applicati
 |---|---|
 | `MLDSA44Verifier` | Stateless FIPS 204 verifier, usable by any QMS contract. `expandKey` precomputes the key-only work once (12M gas), so each later verification costs **4.4M gas** instead of 15.5M |
 | `HybridOracle` | Threshold hybrid-signed price batches; round and freshness checks; two-phase confirmation of large moves; reads fail closed |
-| `VaultEngine` | Collateralized debt positions minting qUSD against several collaterals: 150% to borrow, liquidation below 130% with a 10% bonus, stability fee, bad-debt accounting. Also redemptions, the PSM, the savings payout and global shutdown |
+| `VaultEngine` | Collateralized debt positions minting qUSD against several collaterals: 150% to borrow by default (160% on testnet since the first governance change), liquidation below 130% with a 10% bonus, stability fee, bad-debt accounting. Also redemptions, the PSM, the savings payout and global shutdown |
 | `QUSD` | ERC-20 + permit. Only the engine can mint or burn. No admin, no upgrades, no blocklist |
 | `RiskGovernor` | Agent proposals within on-chain policy (bounds, step size, cooldown), council approval by hybrid signature, 1h/24h/48h timelocks, emergency allowlist |
 | `SavingsQUSD` | sqUSD: ERC-4626 savings vault, paid from the engine's fee surplus |
