@@ -11,7 +11,7 @@
 import { maxUint256, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { QUSDAbi, StabilityPoolAbi, VaultEngineAbi } from '../abi.js';
-import { clients } from '../chain.js';
+import { clients, withHeadroom } from '../chain.js';
 import { env, envHex, loadDeployment } from '../config.js';
 import { vaultOwners, vaultStates } from './scan.js';
 
@@ -27,7 +27,8 @@ const log = (msg: string, extra: Record<string, unknown> = {}) =>
 
 async function send(address: Address, abi: any, functionName: string, args: readonly unknown[]) {
   const { request, result } = await pub.simulateContract({ account, address, abi, functionName, args } as any);
-  const hash = await wallet!.writeContract(request as any);
+  const gas = withHeadroom(await pub.estimateContractGas({ account, address, abi, functionName, args } as any));
+  const hash = await wallet!.writeContract({ ...(request as any), gas });
   const rc = await pub.waitForTransactionReceipt({ hash });
   return { result: result as any, hash, status: rc.status };
 }

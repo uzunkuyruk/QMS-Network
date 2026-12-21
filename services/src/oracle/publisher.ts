@@ -1,5 +1,6 @@
 import type { Address, Hex, PublicClient, WalletClient } from 'viem';
 import { HybridOracleAbi } from '../abi.js';
+import { withHeadroom } from '../chain.js';
 import { HybridKey, ORACLE_CTX } from '../hybrid.js';
 import { batchDigest, type Batch } from './digest.js';
 
@@ -48,7 +49,7 @@ export async function publish(opts: {
     functionName: 'submit',
     args: [batch, [opts.signerIndex], [sig]],
   });
-  const hash = await wallet.writeContract(request);
+  const hash = await wallet.writeContract({ ...request, gas: withHeadroom(await pub.estimateContractGas(request)) });
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success') throw new Error(`submit reverted in ${hash}`);
   return { hash, round: batch.round, digest, gasUsed: receipt.gasUsed };

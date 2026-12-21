@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 import { encodeAbiParameters, encodeFunctionData, keccak256, pad, parseAbiItem, toBytes, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { RiskGovernorAbi, VaultEngineAbi } from '../abi.js';
-import { clients } from '../chain.js';
+import { clients, withHeadroom } from '../chain.js';
 import { envHex, loadDeployment } from '../config.js';
 import { GOVERNANCE_CTX, HybridKey } from '../hybrid.js';
 import { findLogs } from '../logs.js';
@@ -55,7 +55,7 @@ async function councilSig(action: number, payload: Hex) {
 
 async function send(functionName: 'approve' | 'cancel' | 'execute' | 'emergencyCall', args: readonly unknown[]) {
   const { request } = await pub.simulateContract({ ...gov, account: wallet!.account!, functionName, args } as any);
-  const hash = await wallet!.writeContract(request as any);
+  const hash = await wallet!.writeContract({ ...(request as any), gas: withHeadroom(await pub.estimateContractGas(request as any)) });
   const rc = await pub.waitForTransactionReceipt({ hash });
   console.log(`${functionName}: ${rc.status} in ${hash} (gas ${rc.gasUsed})`);
 }

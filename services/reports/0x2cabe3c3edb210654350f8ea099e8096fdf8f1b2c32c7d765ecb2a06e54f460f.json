@@ -1,0 +1,85 @@
+{
+  "kind": "qusd-risk-report",
+  "chainId": 19480,
+  "block": "185912",
+  "generatedAt": "2026-12-21T18:31:13.256Z",
+  "report": {
+    "version": 1,
+    "asset": "ETH",
+    "price": 1478.2949999999998,
+    "market": {
+      "observations": 120,
+      "ewmaDailyVol": 0.039706023681032654,
+      "annualizedVol": 0.7585825172938899,
+      "var99_1d": 0.10903066086851665,
+      "var99_liq": 0.10903066086851665,
+      "var99_safety": 0.1812340919040364,
+      "es99_1d": 0.1030668049498259,
+      "worstDay": 0.12278241444571991,
+      "maxDrawdown30d": 0.2284798029384938
+    },
+    "exposure": {
+      "totalDebt": 7500.0022191303615,
+      "totalCollateralUsd": 18720.335,
+      "systemRatio": 2.4960439281270848,
+      "utilization": 0.007500002219130362,
+      "weightedRatio": 2.4960439281270848,
+      "vaultsBelowMin": 0,
+      "smallestRatio": 2.0696124905619677
+    },
+    "requirements": {
+      "liquidationRatioFloor": 1.234610386337514,
+      "minCollateralRatioFloor": 1.5877554098742876
+    },
+    "scenarios": [
+      {
+        "shock": -0.1,
+        "liquidatableDebt": 0,
+        "liquidatableVaults": 0,
+        "badDebt": 0,
+        "badDebtAfterSurplus": 0
+      },
+      {
+        "shock": -0.2,
+        "liquidatableDebt": 0,
+        "liquidatableVaults": 0,
+        "badDebt": 0,
+        "badDebtAfterSurplus": 0
+      },
+      {
+        "shock": -0.3,
+        "liquidatableDebt": 0,
+        "liquidatableVaults": 0,
+        "badDebt": 0,
+        "badDebtAfterSurplus": 0
+      },
+      {
+        "shock": -0.4,
+        "liquidatableDebt": 5000.001230757049,
+        "liquidatableVaults": 1,
+        "badDebt": 0,
+        "badDebtAfterSurplus": 0
+      },
+      {
+        "shock": -0.5,
+        "liquidatableDebt": 5000.001230757049,
+        "liquidatableVaults": 1,
+        "badDebt": 296.33532166614077,
+        "badDebtAfterSurplus": 295.33359232691794
+      }
+    ],
+    "recommendations": [
+      {
+        "param": "MinCollateralRatio",
+        "current": 15000,
+        "target": 16400,
+        "proposed": 16000,
+        "reason": "3-day 99% loss is 18.1%: a vault opened at the minimum must hold 158.8% to stay above the 130% liquidation line; target adds a 5-point buffer."
+      }
+    ],
+    "summary": "ETH at $1478.29, annualized vol 76%. 2 vaults, 7500 qUSD debt, system ratio 250%. A 50% crash would leave 295 qUSD uncovered. 1 change(s) recommended."
+  },
+  "llm": {
+    "skipped": "LLM=off"
+  }
+}

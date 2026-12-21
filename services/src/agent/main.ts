@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { keccak256, toBytes, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { RiskGovernorAbi } from '../abi.js';
-import { clients } from '../chain.js';
+import { clients, withHeadroom } from '../chain.js';
 import { env, envHex, loadDeployment } from '../config.js';
 import { reviewReport } from './llm.js';
 import { analyze, type Recommendation } from './risk.js';
@@ -73,7 +73,7 @@ for (const r of report.recommendations) {
     functionName: 'proposeParam',
     args: [token, param, value, hash, uri],
   });
-  const tx = await wallet!.writeContract(request);
+  const tx = await wallet!.writeContract({ ...request, gas: withHeadroom(await pub.estimateContractGas(request)) });
   await pub.waitForTransactionReceipt({ hash: tx });
   console.log(`  proposed #${result} in ${tx}`);
 }

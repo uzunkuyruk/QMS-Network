@@ -24,3 +24,11 @@ export function clients(account?: Account, chain: Chain = chainFromEnv()) {
   const wallet = account ? createWalletClient({ account, chain, transport }) : undefined;
   return { pub, wallet, chain };
 }
+
+/**
+ * Gas limit for a write: the node's estimate plus headroom. QMS returns estimates that only just
+ * cover functions whose last step is a refunded storage write (OpenZeppelin's ReentrancyGuard
+ * resetting its flag); EIP-2200 then needs more than 2,300 gas left for that write, and an exact
+ * estimate runs out of gas there. A 30% margin plus a fixed 25k removes that edge.
+ */
+export const withHeadroom = (estimate: bigint): bigint => (estimate * 13n) / 10n + 25_000n;
