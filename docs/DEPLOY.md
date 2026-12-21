@@ -110,6 +110,26 @@ All services read `RPC_URL` (defaults to QMS Testnet) and `DEPLOYMENT` (defaults
 ORACLE_ECDSA_KEY=0x... ORACLE_MLDSA_SEED=0x... npm run oracle
 ```
 
+To keep the price fresh without a server, use the `oracle` GitHub Actions workflow
+(`.github/workflows/oracle.yml`). Every 10 minutes it runs the signer once (`ONCE=1`) and exits.
+To turn it on, add two repository secrets under **Settings → Secrets and variables → Actions**:
+
+| Secret | Value |
+|---|---|
+| `ORACLE_ECDSA_KEY` | the oracle signer's ECDSA private key |
+| `ORACLE_MLDSA_SEED` | the oracle signer's ML-DSA-44 seed |
+
+Until both exist, the workflow prints a notice and does nothing. Start a first run by hand from
+the Actions tab (**oracle → Run workflow**). Each update costs about 4.7M gas, about 0.0005 QMS at
+0.1 gwei, so one QMS covers about two weeks at this rate. GitHub can delay scheduled runs; the
+contracts accept a price for 1 hour, so a few late runs are harmless.
+
+On your own machine, the same one-shot mode works from cron:
+
+```bash
+*/10 * * * * cd /path/to/QMS-Network/services && ONCE=1 ORACLE_ECDSA_KEY=0x... ORACLE_MLDSA_SEED=0x... npx tsx src/oracle/main.ts >> oracle.log 2>&1
+```
+
 **Keeper.** It needs qUSD to repay the debt it liquidates.
 
 ```bash

@@ -1,0 +1,62 @@
+name: oracle
+
+# Keeps the QMS Testnet ETH/USD price fresh: every 10 minutes, collect quotes from the exchanges,
+# sign with ECDSA + ML-DSA-44, and publish if the last price is 10 minutes old or the market moved
+# more than 0.5%. The contracts reject anything older than 1 hour, so a few delayed or failed runs
+# do no harm.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   ORACLE_ECDSA_KEY   the oracle signer's secp256k1 private key (0x…)
+#   ORACLE_MLDSA_SEED  the 32-byte seed of its ML-DSA-44 key (0x…)
+# Without them the job only prints a notice.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check secrets
+        id: keys
+        env:
+          ECDSA: ${{ secrets.ORACLE_ECDSA_KEY }}
+          MLDSA: ${{ secrets.ORACLE_MLDSA_SEED }}
+        run: |
+          if [ -n "$ECDSA" ] && [ -n "$MLDSA" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Oracle secrets are not set; nothing to publish."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - name: Install
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: services
+        run: npm ci --no-audit --no-fund
+      - name: Sign and publish
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: services
+        env:
+          ONCE: '1'
+          DEPLOYMENT: deployments/19480.json
+          HEARTBEAT: '600'
+          ORACLE_ECDSA_KEY: ${{ secrets.ORACLE_ECDSA_KEY }}
+          ORACLE_MLDSA_SEED: ${{ secrets.ORACLE_MLDSA_SEED }}
+        run: npx tsx src/oracle/main.ts
