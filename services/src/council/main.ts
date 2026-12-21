@@ -73,7 +73,9 @@ async function reportUri(id: bigint): Promise<string | undefined> {
 
 async function loadReport(uri: string): Promise<string> {
   if (uri.startsWith('file:')) return readFileSync(uri.slice(5), 'utf8');
-  const r = await fetch(uri);
+  // A github.com "blob" link is an HTML page; the committed bytes are on raw.githubusercontent.com.
+  const m = uri.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/(.+)$/);
+  const r = await fetch(m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}` : uri);
   if (!r.ok) throw new Error(`${uri}: HTTP ${r.status}`);
   return r.text();
 }

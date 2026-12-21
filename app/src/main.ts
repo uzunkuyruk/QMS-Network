@@ -1,22 +1,35 @@
 import './style.css';
 import {
+  BaseError,
+  ContractFunctionRevertedError,
   createPublicClient,
   createWalletClient,
   custom,
   formatEther,
+  formatUnits,
   http,
   keccak256,
   maxUint256,
   parseAbiItem,
-  parseEther,
+  parseUnits,
   toBytes,
+  type Abi,
   type Address,
   type EIP1193Provider,
   type Hex,
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { HybridOracleAbi, QUSDAbi, RiskGovernorAbi, TestWETHAbi, VaultEngineAbi } from './abi';
+import {
+  ConstantProductPoolAbi,
+  HybridOracleAbi,
+  QUSDAbi,
+  RiskGovernorAbi,
+  SavingsQUSDAbi,
+  StabilityPoolAbi,
+  TestTokenAbi,
+  VaultEngineAbi,
+} from './abi';
 import { chainOf, loadDeployment, type Deployment } from './net';
 import { findLogs } from './logs';
 import { latestUpdate, verifyUpdate, type UpdateRef } from './verify';
@@ -28,11 +41,14 @@ declare global {
 }
 
 const ETH_USD = keccak256(toBytes('ETH/USD'));
+const BTC_USD = keccak256(toBytes('BTC/USD'));
 const PRICE_UPDATED = parseAbiItem('event PriceUpdated(bytes32 indexed feedId, uint256 price, uint64 timestamp, uint64 round)');
 const PARAM_PROPOSED = parseAbiItem('event ParamProposed(uint256 indexed id, address indexed token, uint8 indexed param, uint256 value, bytes32 reportHash, string reportURI)');
-const PARAMS = ['Min. collateral ratio', 'Liquidation ratio', 'Liquidation bonus', 'Debt ceiling', 'Min. debt', 'Stability fee'];
+const VAULT_DEPOSIT = parseAbiItem('event Deposit(address indexed token, address indexed owner, uint256 amount)');
+const PARAMS = ['Min. collateral ratio', 'Liquidation ratio', 'Liquidation bonus', 'Debt ceiling', 'Min. debt', 'Stability fee', 'Redemption fee', 'Savings rate', 'PSM ceiling', 'PSM fee'];
 const STATUS = ['None', 'Proposed', 'Approved', 'Executed', 'Cancelled'];
 const WAD = 10n ** 18n;
+const RAY = 10n ** 27n;
 
 // ------------------------------------------------------------------ helpers
 
@@ -42,13 +58,15 @@ const set = (id: string, text: string) => {
   el.textContent = text;
   el.classList.remove('skel');
 };
-const num = (x: bigint, d = 2) => Number(formatEther(x)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtU = (x: bigint, dec: number, d = 2) => Number(formatUnits(x, dec)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const num = (x: bigint, d = 2) => fmtU(x, 18, d);
 const usd = (x: bigint, d = 2) => `$${num(x, d)}`;
 const pct = (bps: number | bigint) => `${(Number(bps) / 100).toFixed(Number(bps) % 100 ? 1 : 0)}%`;
 const short = (a: string, n = 4) => `${a.slice(0, 2 + n)}…${a.slice(-n)}`;
-const feeApr = (ray: bigint) => Math.expm1(Math.log1p(Number(ray - 10n ** 27n) / 1e27) * 31_536_000);
+const feeApr = (ray: bigint) => Math.expm1(Math.log1p(Number(ray - RAY) / 1e27) * 31_536_000);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const nowSec = () => Math.floor(Date.now() / 1000);
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
 
 function ago(sec: number) {
   if (sec < 60) return `${Math.max(0, sec)} s`;
@@ -57,11 +75,28 @@ function ago(sec: number) {
   return `${Math.floor(sec / 86400)} d ${Math.floor((sec % 86400) / 3600)} h`;
 }
 
+/** Untyped read for the many small view calls below. */
+function rd<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[] = []): Promise<T> {
+  return pub.readContract({ address, abi, functionName, args } as never) as Promise<T>;
+}
+
+/** The custom error name when a call reverts, else viem's short message. */
+function errText(e: unknown) {
+  if (e instanceof BaseError) {
+    const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+    if (rev?.data?.errorName) return `reverted with ${rev.data.errorName}`;
+    return e.shortMessage;
+  }
+  return String((e as Error)?.message ?? e).split('\n')[0];
+}
+
 // ------------------------------------------------------------------ state
 
 type Op = 'deposit' | 'borrow' | 'repay' | 'withdraw';
 type FeedState = 'live' | 'stale' | 'frozen' | 'unknown';
 interface Round { round: bigint; price: bigint; timestamp: bigint; block: bigint; tx: Hex }
+interface Asset { sym: string; token: Address; feed: Hex; dec: number; drip: bigint }
+interface Px { price: bigint; live: boolean; frozen: boolean }
 
 let dep: Deployment;
 let pub: PublicClient;
@@ -69,15 +104,40 @@ let wallet: WalletClient | undefined;
 let me: Address | undefined;
 let op: Op = 'deposit';
 
-let price = 0n; // last signed price, fresh or not
+// hero: the ETH/USD feed, re-verified in the browser
+let price = 0n; // last signed ETH price, fresh or not
 let updatedAt = 0;
 let maxAge = 3600;
 let feedState: FeedState = 'unknown';
 let lastRound = 0n;
 let verifiedRound = -1n;
 let history: Round[] = [];
-let coll: Awaited<ReturnType<typeof readCollateral>> | undefined;
-let pos = { coll: 0n, debt: 0n, weth: 0n, qusd: 0n };
+
+// collateral assets and their feeds
+let assets: Asset[] = [];
+let ai = 0;
+const A = () => assets[ai]!;
+const px = new Map<Hex, Px>();
+type Coll = Awaited<ReturnType<typeof readCollateral>>;
+const colls = new Map<Address, Coll>();
+let coll: Coll | undefined; // the selected asset's
+let pos = { coll: 0n, debt: 0n, bal: 0n, qusd: 0n };
+
+// system-wide
+const sys = {
+  savingsRate: RAY,
+  psmDebt: 0n,
+  psmCeiling: 0n,
+  psmFeeBps: 0,
+  shutdownAt: 0,
+  cashReady: false,
+  savTotal: 0n,
+  poolValue: undefined as bigint | undefined,
+  poolShares: 0n,
+  qusdIs0: true,
+  rQ: 0n,
+  rW: 0n,
+};
 
 const tx = (h: string) => (dep.explorer ? `${dep.explorer}/tx/${h}` : '#');
 const addr = (a: string) => (dep.explorer ? `${dep.explorer}/address/${a}` : '#');
@@ -207,39 +267,114 @@ async function verifyLatestRound() {
   }
 }
 
-// ------------------------------------------------------------------ system and vault
+// ------------------------------------------------------------------ prices and system
 
-function readCollateral() {
-  return pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'collateral', args: [dep.TestWETH] });
+function readCollateral(token: Address) {
+  return pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'collateral', args: [token] });
+}
+
+const priceOf = (a: Asset) => px.get(a.feed)?.price ?? 0n;
+const liveOf = (a: Asset) => px.get(a.feed)?.live ?? false;
+const valueOf = (amount: bigint, a: Asset) => (amount * priceOf(a)) / 10n ** BigInt(a.dec);
+
+async function loadPrices() {
+  const fs = await Promise.all(assets.map((a) => pub.readContract({ address: dep.HybridOracle, abi: HybridOracleAbi, functionName: 'feed', args: [a.feed] })));
+  assets.forEach((a, i) => {
+    const f = fs[i]!;
+    px.set(a.feed, { price: f.price, frozen: f.frozen, live: !f.frozen && f.price > 0n && nowSec() <= Number(f.updatedAt) + Number(f.maxAge) });
+  });
+}
+
+/** qUSD in USD implied by the market pool's reserves and the signed ETH price. */
+function marketPrice() {
+  const eth = assets.find((a) => a.feed === ETH_USD);
+  if (!eth || !sys.rQ || !sys.rW) return undefined;
+  return (sys.rW * priceOf(eth)) / sys.rQ;
 }
 
 async function loadSystem() {
-  const [c, supply, totalDebt, surplus, bad] = await Promise.all([
-    readCollateral(),
-    pub.readContract({ address: dep.QUSD, abi: QUSDAbi, functionName: 'totalSupply' }),
-    pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'totalDebt', args: [dep.TestWETH] }),
-    pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'surplus' }),
-    pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'badDebt' }),
+  await loadPrices();
+  const E = dep.VaultEngine;
+  const [cs, debts, supply, surplus, bad, savingsRate, psmDebt, psmCeiling, psmFeeBps, shutdownAt, cashReady] = await Promise.all([
+    Promise.all(assets.map((a) => readCollateral(a.token))),
+    Promise.all(assets.map((a) => rd<bigint>(E, VaultEngineAbi, 'totalDebt', [a.token]))),
+    rd<bigint>(dep.QUSD, QUSDAbi, 'totalSupply'),
+    rd<bigint>(E, VaultEngineAbi, 'surplus'),
+    rd<bigint>(E, VaultEngineAbi, 'badDebt'),
+    rd<bigint>(E, VaultEngineAbi, 'savingsRate'),
+    rd<bigint>(E, VaultEngineAbi, 'psmDebt'),
+    rd<bigint>(E, VaultEngineAbi, 'psmCeiling'),
+    rd<number>(E, VaultEngineAbi, 'psmFeeBps'),
+    rd<bigint>(E, VaultEngineAbi, 'shutdownAt'),
+    rd<boolean>(E, VaultEngineAbi, 'cashReady'),
   ]);
-  coll = c;
-  const approx = feedState === 'live' ? '' : '≈';
+  const [savTotal, pool, market] = await Promise.all([
+    dep.SavingsQUSD ? rd<bigint>(dep.SavingsQUSD, SavingsQUSDAbi, 'totalAssets') : Promise.resolve(0n),
+    dep.StabilityPool
+      ? Promise.all([
+          rd<bigint>(dep.StabilityPool, StabilityPoolAbi, 'totalValue').catch(() => undefined),
+          rd<bigint>(dep.StabilityPool, StabilityPoolAbi, 'totalShares'),
+        ])
+      : Promise.resolve([undefined, 0n] as const),
+    dep.Market
+      ? Promise.all([
+          rd<Address>(dep.Market, ConstantProductPoolAbi, 'token0'),
+          rd<bigint>(dep.Market, ConstantProductPoolAbi, 'reserve0'),
+          rd<bigint>(dep.Market, ConstantProductPoolAbi, 'reserve1'),
+        ])
+      : Promise.resolve(undefined),
+  ]);
+  assets.forEach((a, i) => colls.set(a.token, cs[i]!));
+  coll = colls.get(A().token);
+  Object.assign(sys, { savingsRate, psmDebt, psmCeiling, psmFeeBps, shutdownAt: Number(shutdownAt), cashReady, savTotal, poolValue: pool[0], poolShares: pool[1] });
+  if (market) {
+    sys.qusdIs0 = market[0].toLowerCase() === dep.QUSD.toLowerCase();
+    [sys.rQ, sys.rW] = sys.qusdIs0 ? [market[1], market[2]] : [market[2], market[1]];
+  }
+
+  // stats band
+  const allLive = assets.every(liveOf);
+  const approx = allLive ? '' : '≈';
+  const value = assets.reduce((s, a, i) => s + valueOf(cs[i]!.totalCollateral, a), 0n);
+  const vaultDebt = debts.reduce((s, d) => s + d, 0n);
+  const ceilings = cs.reduce((s, c) => s + c.debtCeiling, 0n);
   set('s-supply', num(supply));
-  set('s-coll', `${num(c.totalCollateral, 3)} tWETH`);
-  $('s-coll-usd').textContent = price ? `${approx}${usd((c.totalCollateral * price) / WAD, 0)}` : '';
-  set('s-ratio', totalDebt && price ? `${approx}${pct((c.totalCollateral * price * 10_000n) / WAD / totalDebt)}` : '—');
-  set('s-util', c.debtCeiling ? `${((Number(totalDebt) / Number(c.debtCeiling)) * 100).toFixed(2)}%` : '—');
-  $('s-ceiling').textContent = `of ${num(c.debtCeiling, 0)} qUSD`;
+  $('s-util').textContent = ceilings ? `${((Number(vaultDebt) / Number(ceilings)) * 100).toFixed(2)}% of vault debt ceilings` : '';
+  set('s-coll', `${approx}${usd(value, 0)}`);
+  $('s-coll-sub').textContent = assets.map((a, i) => `${fmtU(cs[i]!.totalCollateral, a.dec, a.dec === 8 ? 4 : 2)} ${a.sym}`).join(' · ');
+  set('s-ratio', vaultDebt ? `${approx}${pct((value * 10_000n) / vaultDebt)}` : '—');
+  $('s-ratio-sub').textContent = `vaults · PSM holds ${num(psmDebt, 0)} tUSDC 1:1`;
+  const mp = marketPrice();
+  set('s-peg', mp ? `$${(Number(mp) / 1e18).toFixed(4)}` : '—');
+  $('s-peg-sub').textContent = mp ? 'market pool · PSM swaps at 1:1' : 'no market pool';
+  set('s-save', `${(feeApr(savingsRate) * 100).toFixed(2)}%`);
+  $('s-save-sub').textContent = `${num(savTotal, 0)} qUSD in sqUSD`;
   set('s-bad', num(bad));
   $('s-surplus').textContent = `fee surplus ${num(surplus)}`;
-  set('p-mcr', pct(c.minCollateralRatioBps));
-  set('p-lr', pct(c.liquidationRatioBps));
-  set('p-bonus', pct(c.liquidationBonusBps));
-  set('p-fee', `${(feeApr(c.stabilityFee) * 100).toFixed(2)}%`);
-  $('g-liq-t').textContent = pct(c.liquidationRatioBps);
-  $('g-min-t').textContent = pct(c.minCollateralRatioBps);
-  placeMark('g-liq', c.liquidationRatioBps);
-  placeMark('g-min', c.minCollateralRatioBps);
+
+  // governance parameters (the selected collateral's, then the global ones)
+  renderParams();
+  set('p-sr', `${(feeApr(savingsRate) * 100).toFixed(2)}%`);
+  set('p-psmfee', pct(psmFeeBps));
+  set('p-psmcap', num(psmCeiling, 0));
+
+  renderPeg();
+  renderShutdown();
   renderVault();
+  renderDesk();
+}
+
+function renderParams() {
+  if (!coll) return;
+  set('p-mcr', pct(coll.minCollateralRatioBps));
+  set('p-lr', pct(coll.liquidationRatioBps));
+  set('p-bonus', pct(coll.liquidationBonusBps));
+  set('p-fee', `${(feeApr(coll.stabilityFee) * 100).toFixed(2)}%`);
+  set('p-rfee', pct(coll.redemptionFeeBps));
+  $('g-liq-t').textContent = pct(coll.liquidationRatioBps);
+  $('g-min-t').textContent = pct(coll.minCollateralRatioBps);
+  placeMark('g-liq', coll.liquidationRatioBps);
+  placeMark('g-min', coll.minCollateralRatioBps);
 }
 
 const GAUGE_MAX = 40_000; // 400% fills the bar
@@ -249,48 +384,87 @@ function placeMark(id: string, bps: number) {
   el.style.left = `${Math.min(100, (bps / GAUGE_MAX) * 100)}%`;
 }
 
+function renderPeg() {
+  const mp = marketPrice();
+  const pill = $('peg-pill');
+  if (mp) {
+    const p = Number(mp) / 1e18;
+    set('m-price', `$${p.toFixed(4)}`);
+    const mark = $('band-mark');
+    mark.style.display = 'block';
+    mark.style.left = `${Math.min(100, Math.max(0, ((p - 0.98) / 0.04) * 100))}%`;
+    const dev = p - 1;
+    pill.className = `pill ${Math.abs(dev) <= 0.005 ? 'ok' : 'Approved'}`;
+    pill.textContent = Math.abs(dev) <= 0.005 ? 'on peg' : dev < 0 ? 'below peg' : 'above peg';
+    $('m-pool').textContent = `${num(sys.rQ, 0)} qUSD · ${num(sys.rW, 3)} tWETH`;
+  } else {
+    pill.textContent = 'no market';
+  }
+  $('m-psm').textContent = `${num(sys.psmDebt, 0)} tUSDC · cap ${num(sys.psmCeiling, 0)}`;
+  const fee = (assets[0] && colls.get(assets[0].token)?.redemptionFeeBps) ?? 0;
+  $('m-floor').textContent = `$${(1 - fee / 10_000).toFixed(3)} of collateral per qUSD`;
+  $('m-save').textContent = `${(feeApr(sys.savingsRate) * 100).toFixed(2)}% APR · ${num(sys.savTotal, 0)} qUSD`;
+  $('m-sp').textContent = sys.poolValue !== undefined ? `${usd(sys.poolValue, 0)} backing liquidations` : 'needs a fresh signed price';
+}
+
+function renderShutdown() {
+  const on = sys.shutdownAt > 0;
+  $('shutdown').hidden = !on;
+  if (!on) return;
+  const when = new Date(sys.shutdownAt * 1000).toUTCString();
+  $('sd-text').textContent = sys.cashReady
+    ? `The system was shut down on ${when}. Every vault is settled. Each qUSD can now be cashed out for its share of the collateral and the PSM reserve.`
+    : `The system was shut down on ${when}. Minting, swaps and savings deposits are closed. Keepers are settling every vault at the final prices, and cash-out opens once they finish. Vault owners can withdraw their remaining collateral after their vault is settled.`;
+  $('cash').hidden = !(sys.cashReady && me);
+}
+
+// ------------------------------------------------------------------ vault
+
 async function loadVault() {
   if (!me) return;
-  const [[c], debt, weth, qusd] = await Promise.all([
-    pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'vaults', args: [dep.TestWETH, me] }),
-    pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'debtOf', args: [dep.TestWETH, me] }),
-    pub.readContract({ address: dep.TestWETH, abi: TestWETHAbi, functionName: 'balanceOf', args: [me] }),
-    pub.readContract({ address: dep.QUSD, abi: QUSDAbi, functionName: 'balanceOf', args: [me] }),
+  const a = A();
+  const [[c], debt, bal, qusd] = await Promise.all([
+    rd<readonly [bigint, bigint]>(dep.VaultEngine, VaultEngineAbi, 'vaults', [a.token, me]),
+    rd<bigint>(dep.VaultEngine, VaultEngineAbi, 'debtOf', [a.token, me]),
+    rd<bigint>(a.token, TestTokenAbi, 'balanceOf', [me]),
+    rd<bigint>(dep.QUSD, QUSDAbi, 'balanceOf', [me]),
   ]);
-  pos = { coll: c, debt, weth, qusd };
+  if (a !== A()) return; // the user switched collateral meanwhile
+  pos = { coll: c, debt, bal, qusd };
   renderVault();
 }
 
-const ratioOf = (c: bigint, d: bigint) => (d ? (((c * price) / WAD) * 10_000n) / d : 0n);
+const ratioOf = (c: bigint, d: bigint) => (d ? (valueOf(c, A()) * 10_000n) / d : 0n);
 const maxBorrow = (c: bigint, d: bigint) => {
   if (!coll) return 0n;
-  const cap = (((c * price) / WAD) * 10_000n) / BigInt(coll.minCollateralRatioBps);
+  const cap = (valueOf(c, A()) * 10_000n) / BigInt(coll.minCollateralRatioBps);
   return cap > d ? cap - d : 0n;
 };
+const unitDec = () => (op === 'deposit' || op === 'withdraw' ? A().dec : 18);
 
 function renderVault() {
   if (!me || !coll) return;
+  const a = A();
   const { coll: c, debt } = pos;
   const r = ratioOf(c, debt);
+  const p = priceOf(a);
   $('v-ratio').textContent = debt ? pct(r) : c ? 'no debt' : '—';
   const bar = $('v-bar');
   bar.style.width = debt ? `${Math.min(100, (Number(r) / GAUGE_MAX) * 100)}%` : '0';
   bar.style.background = Number(r) < coll.liquidationRatioBps ? 'var(--red-700)' : Number(r) < coll.minCollateralRatioBps ? 'var(--amber)' : 'var(--mint-700)';
-  $('v-coll').textContent = `${num(c, 4)} tWETH${price ? ` · ${usd((c * price) / WAD, 0)}` : ''}`;
+  $('v-coll').textContent = `${fmtU(c, a.dec, 4)} ${a.sym}${p ? ` · ${usd(valueOf(c, a), 0)}` : ''}`;
   $('v-debt').textContent = `${num(debt)} qUSD`;
-  $('v-liq').textContent = debt && c ? usd((debt * BigInt(coll.liquidationRatioBps) * WAD) / 10_000n / c) : '—';
+  $('v-liq').textContent = debt && c ? usd((debt * BigInt(coll.liquidationRatioBps) * 10n ** BigInt(a.dec)) / 10_000n / c) : '—';
   $('v-max').textContent = `${num(maxBorrow(c, debt))} qUSD`;
-  $('v-wallet').textContent = `${num(pos.weth, 3)} tWETH · ${num(pos.qusd)} qUSD`;
+  $('v-wallet').textContent = `${fmtU(pos.bal, a.dec, 3)} ${a.sym} · ${num(pos.qusd)} qUSD`;
   renderPreview();
 }
 
-// ------------------------------------------------------------------ action form
-
-function amountInput(): bigint | undefined {
-  const t = $<HTMLInputElement>('amount').value.trim();
+function amountOf(id: string, dec: number): bigint | undefined {
+  const t = $<HTMLInputElement>(id).value.trim();
   if (!t) return undefined;
   try {
-    return parseEther(t);
+    return parseUnits(t, dec);
   } catch {
     return undefined;
   }
@@ -298,7 +472,7 @@ function amountInput(): bigint | undefined {
 
 function renderPreview() {
   const el = $('preview');
-  const a = amountInput();
+  const a = amountOf('amount', unitDec());
   if (!me || !coll) return void (el.textContent = me ? '' : 'Connect a wallet to open a vault. Test tokens are free.');
   if (a === undefined || a === 0n) return void (el.textContent = 'Enter an amount to preview the new ratio.');
   let { coll: c, debt: d } = pos;
@@ -314,13 +488,17 @@ function renderPreview() {
 
 function renderGuard() {
   const g = $('guard');
-  const blocked = feedState !== 'live' && (op === 'borrow' || (op === 'withdraw' && pos.debt > 0n));
+  const st = px.get(A().feed);
+  const down = sys.shutdownAt > 0;
+  const stale = !!st && !st.live && (op === 'borrow' || (op === 'withdraw' && pos.debt > 0n));
+  const blocked = (down && op !== 'withdraw') || stale;
   g.hidden = !blocked;
   if (blocked)
-    g.textContent =
-      feedState === 'frozen'
-        ? 'The oracle is frozen until a second signed price confirms a large move. Deposits and repayments still work.'
-        : 'No fresh signed price, so the protocol fails closed: borrowing and withdrawing from a vault with debt are paused. Deposits and repayments still work.';
+    g.textContent = down
+      ? 'The system is shut down: vaults no longer take deposits or new debt. Once a keeper has settled your vault, withdraw what remains.'
+      : st!.frozen
+        ? `The ${A().sym} price is frozen until a second signed price confirms a large move. Deposits and repayments still work.`
+        : `No fresh signed ${A().sym} price, so the protocol fails closed: borrowing and withdrawing from a vault with debt are paused. Deposits and repayments still work.`;
   const go = $<HTMLButtonElement>('go');
   go.disabled = !!me && blocked;
   go.textContent = me ? op : 'Connect wallet';
@@ -329,42 +507,327 @@ function renderGuard() {
 function selectOp(next: Op) {
   op = next;
   for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.op === op);
-  $('unit').textContent = op === 'deposit' || op === 'withdraw' ? 'tWETH' : 'qUSD';
+  $('unit').textContent = op === 'deposit' || op === 'withdraw' ? A().sym : 'qUSD';
+  $<HTMLInputElement>('amount').value = '';
   renderGuard();
   renderPreview();
 }
 
+function selectAsset(i: number) {
+  ai = i;
+  const a = A();
+  for (const b of $('assets').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.i) === i);
+  coll = colls.get(a.token);
+  pos = { coll: 0n, debt: 0n, bal: 0n, qusd: pos.qusd };
+  $('faucet').textContent = `Get ${fmtU(a.drip, a.dec, 0) === '0' ? fmtU(a.drip, a.dec, 2) : fmtU(a.drip, a.dec, 0)} test ${a.sym}`;
+  renderParams();
+  selectOp(op);
+  renderVault();
+  void loadVault().catch(() => undefined);
+}
+
 function fillMax() {
   if (!me || !coll) return;
+  const a = A();
   let v = 0n;
-  if (op === 'deposit') v = pos.weth;
-  if (op === 'repay') v = pos.debt < pos.qusd ? pos.debt : pos.qusd;
+  if (op === 'deposit') v = pos.bal;
+  if (op === 'repay') v = min(pos.debt, pos.qusd);
   if (op === 'borrow') v = (maxBorrow(pos.coll, pos.debt) * 999n) / 1000n;
   if (op === 'withdraw') {
-    const locked = pos.debt && price ? (pos.debt * BigInt(coll.minCollateralRatioBps) * WAD) / 10_000n / price : 0n;
+    const p = priceOf(a);
+    const locked = pos.debt && p ? (pos.debt * BigInt(coll.minCollateralRatioBps) * 10n ** BigInt(a.dec)) / 10_000n / p : 0n;
     const free = pos.coll > locked ? pos.coll - locked : 0n;
     v = pos.debt ? (free * 999n) / 1000n : pos.coll;
   }
-  $<HTMLInputElement>('amount').value = formatEther(v);
+  $<HTMLInputElement>('amount').value = formatUnits(v, unitDec());
   renderPreview();
 }
 
+async function act() {
+  if (!wallet || !me) return connect();
+  const amount = amountOf('amount', unitDec());
+  if (!amount) return;
+  const a = A();
+  const E = dep.VaultEngine;
+  if (op === 'deposit') {
+    if (!(await allow(a.token, a.sym, E, amount, 'status'))) return;
+    await send('Deposit', () => write(E, VaultEngineAbi, 'deposit', [a.token, amount, me]));
+  } else if (op === 'borrow') {
+    await send('Borrow', () => write(E, VaultEngineAbi, 'borrow', [a.token, amount, me]));
+  } else if (op === 'repay') {
+    await send('Repay', () => write(E, VaultEngineAbi, 'repay', [a.token, me, amount]));
+  } else {
+    await send('Withdraw', () => write(E, VaultEngineAbi, 'withdraw', [a.token, amount, me]));
+  }
+  $<HTMLInputElement>('amount').value = '';
+  renderPreview();
+}
+
+// ------------------------------------------------------------------ peg desk
+
+type Tab = 'save' | 'psm' | 'redeem' | 'pool' | 'swap';
+let tab: Tab = 'save';
+let mode = 0;
+let dw = { qusd: 0n, usdc: 0n, weth: 0n, sqAssets: 0n, spShares: 0n };
+interface Target { owner: Address; coll: bigint; debt: bigint; ratio: bigint }
+const targets = new Map<Address, Target | null>();
+let targetsAt = 0;
+let quoteSeq = 0;
+
+const DESK: Record<Tab, { desc: string; modes: () => [string, string] }> = {
+  save: {
+    desc: 'Deposit qUSD to receive sqUSD, which grows at the savings rate. The rate is paid only from stability fees the protocol has already collected.',
+    modes: () => ['Deposit', 'Withdraw'],
+  },
+  psm: {
+    desc: 'Swap test USDC and qUSD at 1:1, minus the PSM fee. This keeps the market price within the fee of $1.',
+    modes: () => ['tUSDC → qUSD', 'qUSD → tUSDC'],
+  },
+  redeem: {
+    desc: 'Burn qUSD for $1 of collateral per qUSD, taken from the healthy vault with the lowest ratio. The redemption fee stays with that vault’s owner.',
+    modes: () => [`for ${assets[0]?.sym ?? 'tWETH'}`, `for ${assets[1]?.sym ?? 'tWBTC'}`],
+  },
+  pool: {
+    desc: 'Deposit qUSD to back liquidations. When the pool repays an unsafe vault, its depositors share the seized collateral and the liquidation bonus.',
+    modes: () => ['Deposit', 'Withdraw'],
+  },
+  swap: {
+    desc: 'Trade on the qUSD / tWETH market pool (x · y = k, 0.3% fee). The qUSD price in the peg monitor comes from this pool.',
+    modes: () => ['qUSD → tWETH', 'tWETH → qUSD'],
+  },
+};
+
+const dUnit = (): [string, number] => (tab === 'psm' ? ['tUSDC', 6] : tab === 'swap' && mode === 1 ? ['tWETH', 18] : ['qUSD', 18]);
+const psmScale = () => 10n ** 12n;
+const redeemAsset = () => (assets[mode] ?? assets[0])!;
+
+function selectTab(t: Tab) {
+  tab = t;
+  for (const b of $('dtabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === t);
+  $('d-desc').textContent = DESK[t].desc;
+  selectMode(0);
+  if (t === 'redeem') void loadTargets();
+}
+
+function selectMode(m: number) {
+  mode = m;
+  const labels = DESK[tab].modes();
+  $('dmodes').querySelectorAll('button').forEach((b, i) => {
+    b.textContent = labels[i] ?? '';
+    b.classList.toggle('on', i === m);
+    b.hidden = tab === 'redeem' && !assets[i];
+  });
+  $('d-unit').textContent = dUnit()[0];
+  $<HTMLInputElement>('d-amount').value = '';
+  renderDesk();
+}
+
+async function loadDesk() {
+  if (!me) return;
+  const [qusd, usdc, weth, sq, spShares] = await Promise.all([
+    rd<bigint>(dep.QUSD, QUSDAbi, 'balanceOf', [me]),
+    dep.TestUSDC ? rd<bigint>(dep.TestUSDC, TestTokenAbi, 'balanceOf', [me]) : 0n,
+    rd<bigint>(dep.TestWETH, TestTokenAbi, 'balanceOf', [me]),
+    dep.SavingsQUSD ? rd<bigint>(dep.SavingsQUSD, SavingsQUSDAbi, 'balanceOf', [me]) : 0n,
+    dep.StabilityPool ? rd<bigint>(dep.StabilityPool, StabilityPoolAbi, 'sharesOf', [me]) : 0n,
+  ]);
+  const sqAssets = sq && dep.SavingsQUSD ? await rd<bigint>(dep.SavingsQUSD, SavingsQUSDAbi, 'convertToAssets', [sq]) : 0n;
+  dw = { qusd, usdc, weth, sqAssets, spShares };
+  renderDesk();
+}
+
+const spMine = () => (sys.poolShares && sys.poolValue !== undefined ? (dw.spShares * sys.poolValue) / sys.poolShares : 0n);
+
+/** Debt holders of each collateral come from Deposit events; the target is the healthy vault with the lowest ratio. */
+async function loadTargets(force = false) {
+  if (!force && Date.now() - targetsAt < 60_000) return renderDesk();
+  targetsAt = Date.now();
+  await Promise.all(
+    assets.map(async (a) => {
+      const logs = await findLogs(pub, { address: dep.VaultEngine, event: VAULT_DEPOSIT, args: { token: a.token }, fromBlock: BigInt(dep.fromBlock ?? 0), explorerApi: dep.explorerApi });
+      const owners = [...new Set(logs.map((l) => (l.args.owner as Address).toLowerCase()))].filter((o) => o !== me?.toLowerCase()) as Address[];
+      const c = colls.get(a.token);
+      const rows = await Promise.all(
+        owners.map(async (owner) => {
+          const [[cl], debt] = await Promise.all([
+            rd<readonly [bigint, bigint]>(dep.VaultEngine, VaultEngineAbi, 'vaults', [a.token, owner]),
+            rd<bigint>(dep.VaultEngine, VaultEngineAbi, 'debtOf', [a.token, owner]),
+          ]);
+          return { owner, coll: cl, debt, ratio: debt ? (valueOf(cl, a) * 10_000n) / debt : 0n };
+        }),
+      );
+      const ok = rows.filter((r) => r.debt > 0n && c && r.ratio >= BigInt(c.liquidationRatioBps)).sort((x, y) => (x.ratio < y.ratio ? -1 : 1));
+      targets.set(a.token, ok[0] ?? null);
+    }),
+  ).catch(() => undefined);
+  renderDesk();
+}
+
+function redeemQuote(amount: bigint) {
+  const a = redeemAsset();
+  const t = targets.get(a.token);
+  const c = colls.get(a.token);
+  if (!t || !c) return undefined;
+  const redeemed = min(amount, t.debt);
+  const dust = amount < t.debt && t.debt - amount < c.minDebt;
+  const out = (((redeemed * BigInt(10_000 - c.redemptionFeeBps)) / 10_000n) * 10n ** BigInt(a.dec)) / (priceOf(a) || 1n);
+  return { a, t, c, redeemed, dust, out };
+}
+
+function deskGuard(): string | undefined {
+  if (sys.shutdownAt > 0) return 'The system is shut down. Use the cash-out at the top of the page once every vault is settled.';
+  if (tab === 'redeem' && !liveOf(redeemAsset())) return `Redemptions need a fresh signed ${redeemAsset().sym} price.`;
+  if (tab === 'pool' && sys.poolValue === undefined) return 'The pool prices its collateral with the oracle, so deposits and withdrawals wait for a fresh signed price.';
+  if (tab === 'psm' && !dep.TestUSDC) return 'This deployment has no peg stability module.';
+  return undefined;
+}
+
+function renderDesk() {
+  const el = $('d-preview');
+  const guard = deskGuard();
+  $('d-guard').hidden = !guard;
+  $('d-guard').textContent = guard ?? '';
+  const go = $<HTMLButtonElement>('d-go');
+  go.disabled = !!me && !!guard;
+  const verb: Record<Tab, string> = {
+    save: mode ? 'Withdraw from savings' : 'Deposit to savings',
+    psm: `Swap ${DESK.psm.modes()[mode] ?? ''}`,
+    redeem: `Redeem ${DESK.redeem.modes()[mode] ?? ''}`,
+    pool: mode ? 'Withdraw from pool' : 'Deposit to pool',
+    swap: `Swap ${DESK.swap.modes()[mode] ?? ''}`,
+  };
+  go.textContent = me ? verb[tab] : 'Connect wallet';
+  $('d-who').textContent = me ? short(me) : 'not connected';
+  $('d-bal').textContent = me ? `${num(dw.qusd)} qUSD · ${fmtU(dw.usdc, 6)} tUSDC · ${num(dw.weth, 3)} tWETH` : '';
+  if (!me) return void (el.textContent = 'Connect a wallet to use the peg tools. Test tokens are free.');
+  const [, dec] = dUnit();
+  const amt = amountOf('d-amount', dec);
+  const fee = BigInt(sys.psmFeeBps);
+  if (tab === 'save') {
+    el.innerHTML = `You hold <b>${num(dw.sqAssets)} qUSD</b> in savings at <b>${(feeApr(sys.savingsRate) * 100).toFixed(2)}% APR</b>.`;
+  } else if (tab === 'psm') {
+    if (!amt) return void (el.innerHTML = `Fee <b>${pct(fee)}</b> · reserve <b>${num(sys.psmDebt, 0)} tUSDC</b> of a <b>${num(sys.psmCeiling, 0)}</b> ceiling.`);
+    const v = amt * psmScale();
+    el.innerHTML = mode === 0 ? `You receive <b>${num(v - (v * fee) / 10_000n, 4)} qUSD</b>.` : `This costs <b>${num(v + (v * fee) / 10_000n, 4)} qUSD</b>.`;
+  } else if (tab === 'redeem') {
+    const a = redeemAsset();
+    const t = targets.get(a.token);
+    if (t === undefined) return void (el.textContent = 'Finding the vault with the lowest healthy ratio…');
+    if (t === null) return void (el.textContent = `No other ${a.sym} vault with debt can be redeemed against right now.`);
+    const head = `Target: vault <a href="${addr(t.owner)}" target="_blank" rel="noopener">${short(t.owner)}</a> at <b>${pct(t.ratio)}</b> with <b>${num(t.debt)} qUSD</b> debt.`;
+    const q = amt ? redeemQuote(amt) : undefined;
+    if (!q) return void (el.innerHTML = head);
+    el.innerHTML = q.dust
+      ? `${head} <span class="bad">That would leave less than the ${num(q.c.minDebt, 0)} qUSD minimum debt in the vault. Redeem at most ${num(q.t.debt - q.c.minDebt)} or all ${num(q.t.debt)}.</span>`
+      : `${head} You burn <b>${num(q.redeemed)} qUSD</b> and receive <b>≈ ${fmtU(q.out, a.dec, a.dec === 8 ? 6 : 4)} ${a.sym}</b> (${usd(valueOf(q.out, a))}).`;
+  } else if (tab === 'pool') {
+    el.innerHTML =
+      sys.poolValue === undefined
+        ? 'Pool value unavailable until a fresh signed price.'
+        : `Pool holds <b>${usd(sys.poolValue, 0)}</b>. Your share is worth <b>${usd(spMine())}</b>.`;
+  } else {
+    if (!amt || !dep.Market) return void (el.innerHTML = `Pool reserves: <b>${num(sys.rQ, 0)} qUSD</b> and <b>${num(sys.rW, 3)} tWETH</b>.`);
+    const seq = ++quoteSeq;
+    const tokenIn = mode === 0 ? dep.QUSD : dep.TestWETH;
+    void rd<bigint>(dep.Market, ConstantProductPoolAbi, 'getAmountOut', [tokenIn, amt])
+      .then((out) => {
+        if (seq === quoteSeq) el.innerHTML = `You receive <b>≈ ${num(out, mode === 0 ? 5 : 2)} ${mode === 0 ? 'tWETH' : 'qUSD'}</b> (1% slippage limit).`;
+      })
+      .catch(() => undefined);
+  }
+}
+
+function deskMax() {
+  if (!me) return;
+  const [, dec] = dUnit();
+  const fee = BigInt(sys.psmFeeBps);
+  let v = 0n;
+  if (tab === 'save') v = mode === 0 ? dw.qusd : dw.sqAssets;
+  if (tab === 'psm') v = mode === 0 ? dw.usdc : min(sys.psmDebt / psmScale(), (dw.qusd * 10_000n) / (10_000n + fee) / psmScale());
+  if (tab === 'redeem') {
+    const t = targets.get(redeemAsset().token);
+    v = t ? min(dw.qusd, t.debt) : 0n;
+  }
+  if (tab === 'pool') v = mode === 0 ? dw.qusd : spMine();
+  if (tab === 'swap') v = mode === 0 ? dw.qusd : dw.weth;
+  $<HTMLInputElement>('d-amount').value = formatUnits(v, dec);
+  renderDesk();
+}
+
+async function deskAct() {
+  if (!wallet || !me) return connect();
+  const [, dec] = dUnit();
+  const amt = amountOf('d-amount', dec);
+  if (!amt) return;
+  const E = dep.VaultEngine;
+  const S = 'd-status';
+  if (tab === 'save' && dep.SavingsQUSD) {
+    if (mode === 0) {
+      if (!(await allow(dep.QUSD, 'qUSD', dep.SavingsQUSD, amt, S))) return;
+      await send('Save', () => write(dep.SavingsQUSD!, SavingsQUSDAbi, 'deposit', [amt, me]), S);
+    } else await send('Withdraw savings', () => write(dep.SavingsQUSD!, SavingsQUSDAbi, 'withdraw', [amt, me, me]), S);
+  } else if (tab === 'psm' && dep.TestUSDC) {
+    if (mode === 0) {
+      if (!(await allow(dep.TestUSDC, 'tUSDC', E, amt, S))) return;
+      await send('PSM swap', () => write(E, VaultEngineAbi, 'psmSell', [amt, me]), S);
+    } else await send('PSM swap', () => write(E, VaultEngineAbi, 'psmBuy', [amt, me]), S);
+  } else if (tab === 'redeem') {
+    await loadTargets(true);
+    const q = redeemQuote(amt);
+    if (!q || q.dust) return renderDesk();
+    await send('Redeem', () => write(E, VaultEngineAbi, 'redeem', [q.a.token, q.t.owner, q.redeemed, (q.out * 995n) / 1000n, me]), S);
+    targetsAt = 0;
+    void loadTargets();
+  } else if (tab === 'pool' && dep.StabilityPool) {
+    if (mode === 0) {
+      if (!(await allow(dep.QUSD, 'qUSD', dep.StabilityPool, amt, S))) return;
+      await send('Pool deposit', () => write(dep.StabilityPool!, StabilityPoolAbi, 'deposit', [amt]), S);
+    } else {
+      const mine = spMine();
+      const shares = amt >= (mine * 999n) / 1000n || !mine ? dw.spShares : (dw.spShares * amt) / mine;
+      await send('Pool withdraw', () => write(dep.StabilityPool!, StabilityPoolAbi, 'withdraw', [shares, me]), S);
+    }
+  } else if (tab === 'swap' && dep.Market) {
+    const [tokenIn, sym] = mode === 0 ? [dep.QUSD, 'qUSD'] : [dep.TestWETH, 'tWETH'];
+    const out = await rd<bigint>(dep.Market, ConstantProductPoolAbi, 'getAmountOut', [tokenIn, amt]);
+    if (!(await allow(tokenIn, sym, dep.Market, amt, S))) return;
+    await send('Swap', () => write(dep.Market!, ConstantProductPoolAbi, 'swap', [tokenIn, amt, (out * 99n) / 100n, me]), S);
+  }
+  $<HTMLInputElement>('d-amount').value = '';
+  renderDesk();
+}
+
+async function cashOut() {
+  if (!wallet || !me) return connect();
+  const bal = await rd<bigint>(dep.QUSD, QUSDAbi, 'balanceOf', [me]);
+  if (bal) await send('Cash out', () => write(dep.VaultEngine, VaultEngineAbi, 'cash', [bal, me]), 'd-status');
+}
+
 // ------------------------------------------------------------------ governance and contracts
+
+function fmtParam(param: number, value: bigint) {
+  if (param === 5 || param === 7) return `${(feeApr(value) * 100).toFixed(2)}% APR`;
+  if (param === 3 || param === 4 || param === 8) return `${num(value, 0)} qUSD`;
+  return pct(value);
+}
 
 async function loadGovernance() {
   const n = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposalCount' });
   const logs = n ? await findLogs(pub, { address: dep.RiskGovernor, event: PARAM_PROPOSED, fromBlock: BigInt(dep.fromBlock ?? 0), explorerApi: dep.explorerApi }).catch(() => []) : [];
   const uri = new Map(logs.map((l) => [l.args.id!, l.args.reportURI!]));
+  const sym = new Map(assets.map((a) => [a.token.toLowerCase(), a.sym]));
   const rows: string[] = [];
   for (let i = n; i-- > 0n && rows.length < 10; ) {
     const p = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposal', args: [i] });
-    const v = p.param === 5 ? `${(feeApr(p.value) * 100).toFixed(2)}% APR` : p.param === 3 || p.param === 4 ? `${num(p.value, 0)} qUSD` : pct(p.value);
     const st = STATUS[p.status] ?? 'None';
     const eta = p.eta ? new Date(Number(p.eta) * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
     const u = uri.get(i);
     const h = `${p.reportHash.slice(0, 10)}…`;
     const link = u && /^https?:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${h} ↗</a>` : `<span title="${esc(u ?? '')}">${h}</span>`;
-    rows.push(`<tr><td>${i}</td><td>${PARAMS[p.param] ?? p.param}</td><td>→ ${v}</td><td><span class="pill ${st}">${st}</span></td><td>${eta}</td><td>${link}</td></tr>`);
+    const scope = sym.get(p.token.toLowerCase());
+    rows.push(
+      `<tr><td>${i}</td><td>${PARAMS[p.param] ?? p.param}${scope ? ` <span class="dim">· ${scope}</span>` : ''}</td><td>→ ${fmtParam(p.param, p.value)}</td><td><span class="pill ${st}">${st}</span></td><td>${eta}</td><td>${link}</td></tr>`,
+    );
   }
   $('props').innerHTML =
     rows.join('') ||
@@ -372,15 +835,21 @@ async function loadGovernance() {
 }
 
 function renderContracts() {
-  const items: [string, string, Address][] = [
+  const items: [string, string, Address | undefined][] = [
     ['qUSD', 'The stablecoin: ERC-20 with permit', dep.QUSD],
-    ['VaultEngine', 'Vaults, debt, fees and liquidations', dep.VaultEngine],
-    ['HybridOracle', 'Price feed with hybrid signatures', dep.HybridOracle],
+    ['VaultEngine', 'Vaults, fees, liquidations, redemptions, PSM and shutdown', dep.VaultEngine],
+    ['HybridOracle', 'Price feeds with hybrid signatures', dep.HybridOracle],
     ['RiskGovernor', 'Policy bounds, council and timelock', dep.RiskGovernor],
     ['MLDSA44Verifier', 'FIPS 204 ML-DSA-44 in Solidity', dep.MLDSA44Verifier],
+    ['SavingsQUSD', 'sqUSD: ERC-4626 savings vault', dep.SavingsQUSD],
+    ['StabilityPool', 'Pooled qUSD that backs liquidations', dep.StabilityPool],
+    ['Market', 'qUSD / tWETH constant-product pool', dep.Market],
     ['TestWETH', 'Test collateral with a faucet', dep.TestWETH],
+    ['TestWBTC', 'Test collateral with a faucet', dep.TestWBTC],
+    ['TestUSDC', 'Test stablecoin for the PSM', dep.TestUSDC],
   ];
   $('contract-list').innerHTML = items
+    .filter((x): x is [string, string, Address] => !!x[2])
     .map(([name, role, a]) => `<a class="contract" href="${addr(a)}" target="_blank" rel="noopener"><span class="mono-label">${name}</span><b>${role}</b><code>${a}</code>${dep.explorer ? '<span class="ver">✓ source verified ↗</span>' : ''}</a>`)
     .join('');
   ($('oracle-link') as HTMLAnchorElement).href = addr(dep.HybridOracle);
@@ -418,11 +887,30 @@ async function onAccount() {
   $('connect').innerHTML = me ? `${short(me)}` : 'Connect wallet <span aria-hidden="true">→</span>';
   $('who').textContent = me ? short(me) : 'not connected';
   renderGuard();
-  await loadVault().catch(() => undefined);
+  renderShutdown();
+  renderDesk();
+  targetsAt = 0;
+  await Promise.allSettled([loadVault(), loadDesk(), tab === 'redeem' ? loadTargets() : undefined]);
 }
 
-async function send(label: string, fn: () => Promise<Hex>) {
-  const s = $('status');
+/**
+ * QMS gas estimates are exact for calls that end in a refunded SSTORE (OpenZeppelin's
+ * ReentrancyGuard), which then trip the EIP-2200 sentry; the margin avoids that. Estimating
+ * here also surfaces a revert reason before the wallet opens.
+ */
+async function write(address: Address, abi: Abi, functionName: string, args: readonly unknown[]): Promise<Hex> {
+  const req = { address, abi, functionName, args, account: me!, chain: chainOf(dep) };
+  const est = await pub.estimateContractGas(req as never);
+  return wallet!.writeContract({ ...req, gas: (est * 13n) / 10n + 25_000n } as never);
+}
+
+async function allow(token: Address, sym: string, spender: Address, amount: bigint, statusId: string) {
+  const a = await rd<bigint>(token, TestTokenAbi, 'allowance', [me, spender]);
+  return a >= amount || send(`Approve ${sym}`, () => write(token, TestTokenAbi, 'approve', [spender, maxUint256]), statusId);
+}
+
+async function send(label: string, fn: () => Promise<Hex>, statusId = 'status') {
+  const s = $(statusId);
   try {
     s.textContent = `${label}: confirm in your wallet…`;
     const hash = await fn();
@@ -431,37 +919,18 @@ async function send(label: string, fn: () => Promise<Hex>) {
     s.innerHTML = `${label}: ${rc.status === 'success' ? 'done' : 'reverted'} · <a href="${tx(hash)}" target="_blank" rel="noopener">${short(hash, 6)} ↗</a>`;
     return rc.status === 'success';
   } catch (e) {
-    s.textContent = `${label} failed: ${(e as Error).message.split('\n')[0]}`;
+    s.textContent = `${label} failed: ${errText(e)}`;
     return false;
   } finally {
-    await Promise.allSettled([loadVault(), loadSystem()]);
+    await Promise.allSettled([loadVault(), loadDesk(), loadSystem()]);
   }
-}
-
-async function act() {
-  if (!wallet || !me) return connect();
-  const amount = amountInput();
-  if (!amount) return;
-  const w = { account: me, chain: chainOf(dep) } as const;
-  if (op === 'deposit') {
-    const allowance = await pub.readContract({ address: dep.TestWETH, abi: TestWETHAbi, functionName: 'allowance', args: [me, dep.VaultEngine] });
-    if (allowance < amount && !(await send('Approve tWETH', () => wallet!.writeContract({ ...w, address: dep.TestWETH, abi: TestWETHAbi, functionName: 'approve', args: [dep.VaultEngine, maxUint256] })))) return;
-    await send('Deposit', () => wallet!.writeContract({ ...w, address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'deposit', args: [dep.TestWETH, amount, me!] }));
-  } else if (op === 'borrow') {
-    await send('Borrow', () => wallet!.writeContract({ ...w, address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'borrow', args: [dep.TestWETH, amount, me!] }));
-  } else if (op === 'repay') {
-    await send('Repay', () => wallet!.writeContract({ ...w, address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'repay', args: [dep.TestWETH, me!, amount] }));
-  } else {
-    await send('Withdraw', () => wallet!.writeContract({ ...w, address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'withdraw', args: [dep.TestWETH, amount, me!] }));
-  }
-  $<HTMLInputElement>('amount').value = '';
-  renderPreview();
 }
 
 async function addToken() {
   if (!window.ethereum) return void ($('status').textContent = 'No browser wallet found.');
+  const image = new URL('brand/qusd-256.png', document.baseURI).href;
   await window.ethereum
-    .request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: dep.QUSD, symbol: 'qUSD', decimals: 18 } } } as never)
+    .request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: dep.QUSD, symbol: 'qUSD', decimals: 18, image } } } as never)
     .catch(() => undefined);
 }
 
@@ -474,23 +943,41 @@ async function main() {
   const chain = chainOf(dep);
   pub = createPublicClient({ chain, transport: http(dep.rpc) });
   $('net').textContent = chain.name.toUpperCase();
+  assets = [{ sym: 'tWETH', token: dep.TestWETH, feed: ETH_USD, dec: 18, drip: 10n * WAD }];
+  if (dep.TestWBTC) assets.push({ sym: 'tWBTC', token: dep.TestWBTC, feed: BTC_USD, dec: 8, drip: 25_000_000n });
   renderContracts();
 
+  $('assets').innerHTML = assets.map((a, i) => `<button type="button" data-i="${i}" role="tab">${a.sym}</button>`).join('');
+  for (const b of $('assets').querySelectorAll('button')) (b as HTMLButtonElement).onclick = () => selectAsset(Number((b as HTMLButtonElement).dataset.i));
   $('connect').onclick = () => void connect();
   $('faucet').onclick = () => {
     if (!wallet || !me) return void connect();
-    void send('Faucet', () => wallet!.writeContract({ account: me!, chain, address: dep.TestWETH, abi: TestWETHAbi, functionName: 'faucet' }));
+    void send('Faucet', () => write(A().token, TestTokenAbi, 'faucet', []));
+  };
+  $('faucet-usdc').onclick = () => {
+    if (!wallet || !me) return void connect();
+    if (dep.TestUSDC) void send('Faucet', () => write(dep.TestUSDC!, TestTokenAbi, 'faucet', []), 'd-status');
   };
   $('addtoken').onclick = () => void addToken();
+  $('cash').onclick = () => void cashOut();
   $('max').onclick = fillMax;
+  $('d-max').onclick = deskMax;
   $('amount').oninput = renderPreview;
+  $('d-amount').oninput = renderDesk;
   for (const b of $('tabs').querySelectorAll('button')) b.onclick = () => selectOp(b.dataset.op as Op);
+  for (const b of $('dtabs').querySelectorAll('button')) b.onclick = () => selectTab(b.dataset.t as Tab);
+  for (const b of $('dmodes').querySelectorAll('button')) b.onclick = () => selectMode(Number(b.dataset.m));
   $<HTMLFormElement>('act').onsubmit = (e) => {
     e.preventDefault();
     void act();
   };
-  renderGuard();
-  renderPreview();
+  $<HTMLFormElement>('dact').onsubmit = (e) => {
+    e.preventDefault();
+    void deskAct();
+  };
+  selectAsset(0);
+  selectTab('save');
+  if (!dep.SavingsQUSD) $('peg').hidden = true;
 
   // Each part loads on its own, so a slow history scan never blanks the numbers.
   void loadHead();
@@ -505,7 +992,8 @@ async function main() {
     await settle(loadFeed());
     if (lastRound !== before) await settle(loadHistory());
     if (lastRound !== verifiedRound) void verifyLatestRound();
-    await settle(loadSystem(), loadVault());
+    await settle(loadSystem(), loadVault(), loadDesk());
+    if (tab === 'redeem') void loadTargets();
   }, 20_000);
   setInterval(() => void settle(loadGovernance()), 60_000);
 }

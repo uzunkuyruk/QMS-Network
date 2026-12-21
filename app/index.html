@@ -5,19 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0c091a" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="description" content="qUSD is an over-collateralized stablecoin on QMS. Every oracle price and every governance action carries a hybrid ECDSA + ML-DSA-44 signature, verified on-chain and again in your browser." />
+    <meta name="description" content="qUSD is an over-collateralized stablecoin on QMS, held at $1 by redemptions, a peg stability module, a savings rate and a stability pool. Every oracle price and every governance action carries a hybrid ECDSA + ML-DSA-44 signature, verified on-chain and again in your browser." />
     <title>qUSD · the post-quantum stablecoin on QMS</title>
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./brand/qusd-logo.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./brand/qusd-256.png" />
+    <meta property="og:image" content="https://uzunkuyruk.github.io/QMS-Network/brand/qusd-512.png" />
   </head>
   <body>
     <div class="dark">
       <nav class="nav wrap">
         <a class="brand" href="#top" aria-label="qUSD home">
-          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="8" width="8" height="8" fill="currentColor"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2"/></svg>
+          <img class="coin" src="./brand/qusd-logo.svg" alt="" width="28" height="28" />
           <span>qUSD</span>
         </a>
         <div class="links">
           <a href="#vault">Vault</a>
+          <a href="#peg">Peg</a>
           <a href="#oracle">Oracle</a>
           <a href="#governance">Governance</a>
           <a href="#security">Security</a>
@@ -33,7 +36,7 @@
         <div class="pitch">
           <div class="eyebrow">qUSD — post-quantum stablecoin on QMS</div>
           <h1>A dollar built to <em>outlive</em> ECDSA.</h1>
-          <p class="lede">qUSD is an over-collateralized stablecoin. Every oracle price and every governance action carries two signatures, classic ECDSA and NIST's post-quantum ML-DSA-44. The contracts check both on-chain, and this page checks them again in your browser.</p>
+          <p class="lede">qUSD is an over-collateralized stablecoin, held at $1 by redemptions, a peg stability module, a savings rate and a stability pool. Every oracle price and every governance action carries two signatures, classic ECDSA and NIST's post-quantum ML-DSA-44. The contracts check both on-chain, and this page checks them again in your browser.</p>
           <div class="ctas">
             <a class="btn" href="#vault">Open a vault <span aria-hidden="true">↓</span></a>
             <a class="btn line" href="#oracle">Verify it yourself <span aria-hidden="true">↓</span></a>
@@ -42,6 +45,7 @@
             <li><b>ML-DSA-44</b><span>FIPS 204, verified in Solidity</span></li>
             <li><b>Fail-closed</b><span>no fresh price, no new debt</span></li>
             <li><b>Bounded AI</b><span>proposes, never decides</span></li>
+            <li><b>Five peg tools</b><span>floor, band, savings, backstop, shutdown</span></li>
           </ul>
         </div>
 
@@ -68,20 +72,27 @@
     </div>
 
     <main>
+      <div id="shutdown" class="shutdown" hidden>
+        <div class="wrap shutdown-in">
+          <div><span class="mono-label">Global shutdown</span><p id="sd-text"></p></div>
+          <button id="cash" class="btn" hidden>Cash out my qUSD</button>
+        </div>
+      </div>
       <section class="stats-band">
         <div class="wrap stats">
-          <div><span class="mono-label">qUSD supply</span><b id="s-supply" class="skel">—</b></div>
-          <div><span class="mono-label">Collateral</span><b id="s-coll" class="skel">—</b><small id="s-coll-usd"></small></div>
-          <div><span class="mono-label">System ratio</span><b id="s-ratio" class="skel">—</b></div>
-          <div><span class="mono-label">Debt ceiling used</span><b id="s-util" class="skel">—</b><small id="s-ceiling"></small></div>
+          <div><span class="mono-label">qUSD supply</span><b id="s-supply" class="skel">—</b><small id="s-util"></small></div>
+          <div><span class="mono-label">Collateral</span><b id="s-coll" class="skel">—</b><small id="s-coll-sub"></small></div>
+          <div><span class="mono-label">System ratio</span><b id="s-ratio" class="skel">—</b><small id="s-ratio-sub"></small></div>
+          <div><span class="mono-label">qUSD price</span><b id="s-peg" class="skel">—</b><small id="s-peg-sub"></small></div>
+          <div><span class="mono-label">Savings rate</span><b id="s-save" class="skel">—</b><small id="s-save-sub"></small></div>
           <div><span class="mono-label">Bad debt</span><b id="s-bad" class="skel">—</b><small id="s-surplus"></small></div>
         </div>
       </section>
 
       <section id="vault" class="block wrap">
         <div class="eyebrow">01 · Vault</div>
-        <h2>Mint qUSD against <em>tWETH</em>.</h2>
-        <p class="intro">Deposit test WETH, borrow qUSD up to the minimum collateral ratio, repay any time. Everything below happens on QMS Testnet with free test tokens.</p>
+        <h2>Mint qUSD against <em>tWETH or tWBTC</em>.</h2>
+        <p class="intro">Deposit test WETH or test WBTC, borrow qUSD up to the minimum collateral ratio, repay any time. Each asset has its own signed price feed and its own risk parameters. Everything below happens on QMS Testnet with free test tokens.</p>
         <div class="vault-grid">
           <div class="panel">
             <div class="panel-head"><span class="mono-label">Your position</span><span id="who" class="tiny">not connected</span></div>
@@ -100,7 +111,7 @@
           </div>
 
           <div class="panel">
-            <div class="panel-head"><span class="mono-label">Act</span><span class="tiny">QMS Testnet · chain 19480</span></div>
+            <div class="panel-head"><span class="mono-label">Act</span><div class="seg" id="assets" role="tablist" aria-label="Collateral"></div></div>
             <div class="tabs" id="tabs" role="tablist">
               <button data-op="deposit" class="on" role="tab">Deposit</button>
               <button data-op="borrow" role="tab">Borrow</button>
@@ -118,7 +129,7 @@
             </form>
             <div id="guard" class="guard" hidden></div>
             <div class="row">
-              <button id="faucet" class="btn ghost">Get 10 test tWETH</button>
+              <button id="faucet" class="btn ghost">Get test tWETH</button>
               <button id="addtoken" class="btn ghost">Add qUSD to wallet</button>
             </div>
             <div id="status" class="status tiny" aria-live="polite"></div>
@@ -126,8 +137,66 @@
         </div>
       </section>
 
+
+      <section id="peg" class="block wrap">
+        <div class="eyebrow">02 · Peg</div>
+        <h2>Five mechanisms hold qUSD at <em>$1</em>.</h2>
+        <p class="intro">Collateral alone does not make a peg. qUSD adds a hard floor, a swap band, a demand lever, a liquidation backstop and a last resort. All five run on QMS Testnet, and you can use each of them below.</p>
+        <div class="cards five">
+          <div class="card"><span class="mono-label">Floor</span><b>Redemption</b><p>Anyone can burn qUSD for $1 of collateral from the riskiest healthy vault. A 0.5% fee goes to that vault's owner. When qUSD trades below $1, this trade is profitable, and it pushes the price back up.</p></div>
+          <div class="card"><span class="mono-label">Band</span><b>Peg stability module</b><p>Swap test USDC and qUSD 1:1 for a 0.1% fee, up to a ceiling that governance sets. Arbitrage keeps the market price inside that fee band.</p></div>
+          <div class="card"><span class="mono-label">Demand</span><b>Savings rate</b><p>Deposit qUSD into sqUSD to earn a rate. Savings are paid only from stability fees already collected, so they can never create bad debt.</p></div>
+          <div class="card"><span class="mono-label">Backstop</span><b>Stability pool</b><p>The pool's qUSD repays vaults that become unsafe. Depositors share the seized collateral, including the liquidation bonus.</p></div>
+          <div class="card"><span class="mono-label">Last resort</span><b>Global shutdown</b><p>The council can freeze the system at final prices with a hybrid signature. Each qUSD can then be redeemed for its share of the collateral.</p></div>
+        </div>
+        <div class="vault-grid peg-grid">
+          <div class="panel">
+            <div class="panel-head"><span class="mono-label">Peg monitor</span><span id="peg-pill" class="pill">loading</span></div>
+            <div class="gauge">
+              <div class="gauge-top"><span id="m-price" class="big-num">—</span><span class="tiny">qUSD on the market pool</span></div>
+              <div class="band"><i class="band-zone"></i><i id="band-mark" class="band-mark"></i></div>
+              <div class="band-axis tiny"><span>$0.98</span><span>$0.99</span><span>$1.00</span><span>$1.01</span><span>$1.02</span></div>
+            </div>
+            <dl class="kv">
+              <div><dt>Market pool</dt><dd id="m-pool">—</dd></div>
+              <div><dt>PSM reserve</dt><dd id="m-psm">—</dd></div>
+              <div><dt>Redemption floor</dt><dd id="m-floor">—</dd></div>
+              <div><dt>Savings (sqUSD)</dt><dd id="m-save">—</dd></div>
+              <div><dt>Stability pool</dt><dd id="m-sp">—</dd></div>
+            </dl>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span class="mono-label">Use it</span><span id="d-who" class="tiny">not connected</span></div>
+            <div class="tabs five" id="dtabs" role="tablist">
+              <button data-t="save" class="on" role="tab">Save</button>
+              <button data-t="psm" role="tab">PSM</button>
+              <button data-t="redeem" role="tab">Redeem</button>
+              <button data-t="pool" role="tab">Pool</button>
+              <button data-t="swap" role="tab">Swap</button>
+            </div>
+            <p id="d-desc" class="desc"></p>
+            <div class="seg wide" id="dmodes"><button data-m="0" class="on"></button><button data-m="1"></button></div>
+            <form id="dact" class="act">
+              <label class="field">
+                <input id="d-amount" inputmode="decimal" placeholder="0.0" autocomplete="off" aria-label="Amount" />
+                <button type="button" id="d-max" class="max">Max</button>
+                <span id="d-unit" class="unit">qUSD</span>
+              </label>
+              <div id="d-preview" class="preview tiny"></div>
+              <button id="d-go" class="btn wide" type="submit">Connect wallet</button>
+            </form>
+            <div id="d-guard" class="guard" hidden></div>
+            <div class="row">
+              <button id="faucet-usdc" class="btn ghost">Get test tUSDC</button>
+              <span id="d-bal" class="tiny bal"></span>
+            </div>
+            <div id="d-status" class="status tiny" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="oracle" class="block wrap">
-        <div class="eyebrow">02 · Oracle</div>
+        <div class="eyebrow">03 · Oracle</div>
         <h2>Every price, <em>signed twice</em>.</h2>
         <p class="intro">An update counts only if each signer's ECDSA signature and ML-DSA-44 signature are both valid. Breaking one scheme is not enough: an attacker would have to break both.</p>
         <div class="flow">
@@ -151,7 +220,7 @@
       </section>
 
       <section id="governance" class="block wrap">
-        <div class="eyebrow">03 · Governance</div>
+        <div class="eyebrow">04 · Governance</div>
         <h2>AI proposes. Humans approve. <em>Math enforces.</em></h2>
         <p class="intro">Risk parameters move only inside bounds that the contract enforces. The AI agent can propose a change. The change takes effect only after the council signs it with ECDSA and ML-DSA-44 and a timelock has passed.</p>
         <div class="steps">
@@ -164,6 +233,10 @@
           <div><span class="mono-label">Liquidation ratio</span><b id="p-lr">—</b></div>
           <div><span class="mono-label">Liquidation bonus</span><b id="p-bonus">—</b></div>
           <div><span class="mono-label">Stability fee</span><b id="p-fee">—</b></div>
+          <div><span class="mono-label">Redemption fee</span><b id="p-rfee">—</b></div>
+          <div><span class="mono-label">Savings rate</span><b id="p-sr">—</b></div>
+          <div><span class="mono-label">PSM fee</span><b id="p-psmfee">—</b></div>
+          <div><span class="mono-label">PSM ceiling</span><b id="p-psmcap">—</b></div>
         </div>
         <div class="panel flush">
           <div class="panel-head pad"><span class="mono-label">Proposals</span><span class="tiny">newest first</span></div>
@@ -177,9 +250,9 @@
       </section>
 
       <section id="security" class="block wrap">
-        <div class="eyebrow">04 · Security</div>
+        <div class="eyebrow">05 · Security</div>
         <h2>Fail-closed <em>by design</em>.</h2>
-        <p class="intro">If the oracle goes quiet or reports a jump that needs confirmation, nothing can add risk. Users can still repay debt and add collateral.</p>
+        <p class="intro">If the oracle goes quiet or reports a jump that needs confirmation, nothing can add risk. Users can still repay debt and add collateral. Redemptions, the stability pool and liquidations all need a fresh signed price.</p>
         <div class="panel flush">
           <div class="table-wrap">
             <table class="matrix">
@@ -194,13 +267,13 @@
         <div class="cards">
           <div class="card"><span class="mono-label">Hybrid</span><b>Both or nothing</b><p>A signature passes only when ECDSA and ML-DSA-44 both verify. A future quantum computer that breaks ECDSA still cannot forge a price.</p></div>
           <div class="card"><span class="mono-label">Keys</span><b>Hashed on-chain</b><p>Contracts store keccak256 of each expanded 15 KB ML-DSA key. Every signature carries the key, and the contract checks it against that hash.</p></div>
-          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>Tested against noble-post-quantum vectors, with signature fuzzing and stateful accounting invariants. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
+          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>113 tests, including noble-post-quantum vectors and signature fuzzing. Stateful invariants check that the accounting holds, that redemptions never harm vault owners and that savings never create bad debt. Slither runs in CI. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
           <div class="card"><span class="mono-label">Status</span><b>Testnet, not audited</b><p>Research software running on QMS Testnet. The threat model and known limitations are in <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">SECURITY.md ↗</a>.</p></div>
         </div>
       </section>
 
       <section id="contracts" class="block wrap last">
-        <div class="eyebrow">05 · Contracts</div>
+        <div class="eyebrow">06 · Contracts</div>
         <h2>Open source. <em>Verified</em> on QMS Scan.</h2>
         <div id="contract-list" class="contracts"></div>
       </section>
@@ -209,7 +282,7 @@
     <footer class="dark foot">
       <div class="wrap foot-in">
         <div>
-          <a class="brand" href="#top"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="8" width="8" height="8" fill="currentColor"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2"/></svg><span>qUSD</span></a>
+          <a class="brand" href="#top"><img class="coin" src="./brand/qusd-logo.svg" alt="" width="28" height="28" /><span>qUSD</span></a>
           <p class="tiny">An independent project built on QMS Testnet for the QMS Builder Program. Testnet only, with no real value. Not audited.</p>
         </div>
         <div class="foot-links">

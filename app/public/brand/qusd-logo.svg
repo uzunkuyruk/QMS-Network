@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="qUSD">
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cabeff"/>
+      <stop offset=".55" stop-color="#7a5cff"/>
+      <stop offset="1" stop-color="#624acc"/>
+    </linearGradient>
+    <radialGradient id="face" cx=".35" cy=".3" r=".9">
+      <stop offset="0" stop-color="#1c1933"/>
+      <stop offset="1" stop-color="#0c091a"/>
+    </radialGradient>
+    <pattern id="lattice" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.1" fill="#af9dff"/>
+    </pattern>
+    <clipPath id="disc"><circle cx="128" cy="128" r="112"/></clipPath>
+  </defs>
+  <circle cx="128" cy="128" r="128" fill="#0c091a"/>
+  <circle cx="128" cy="128" r="112" fill="url(#face)"/>
+  <rect width="256" height="256" fill="url(#lattice)" opacity=".22" clip-path="url(#disc)"/>
+  <circle cx="128" cy="128" r="119" fill="none" stroke="url(#ring)" stroke-width="9"/>
+  <!-- the qUSD mark: a square "q" whose tail is the live (mint) accent -->
+  <rect x="70" y="70" width="92" height="92" fill="none" stroke="#f2efff" stroke-width="13"/>
+  <rect x="98" y="98" width="36" height="36" fill="#7a5cff"/>
+  <path d="M156 156 L186 186" stroke="#00e5b0" stroke-width="13" stroke-linecap="square"/>
+</svg>

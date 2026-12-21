@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Line-only qUSD coin for page backgrounds; the page sets its opacity. -->
+  <circle cx="128" cy="128" r="119" fill="none" stroke="#7a5cff" stroke-width="5"/>
+  <circle cx="128" cy="128" r="106" fill="none" stroke="#7a5cff" stroke-width="1.2" stroke-dasharray="2 6"/>
+  <rect x="70" y="70" width="92" height="92" fill="none" stroke="#7a5cff" stroke-width="11"/>
+  <rect x="98" y="98" width="36" height="36" fill="#7a5cff"/>
+  <path d="M156 156 L186 186" stroke="#00c99a" stroke-width="11" stroke-linecap="square"/>
+</svg>

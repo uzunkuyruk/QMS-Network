@@ -10,6 +10,12 @@ export interface Deployment {
   RiskGovernor: Address;
   TestWETH: Address;
   QUSD: Address;
+  /** Peg modules and extra test assets; older deployments may lack them. */
+  TestWBTC?: Address;
+  TestUSDC?: Address;
+  SavingsQUSD?: Address;
+  StabilityPool?: Address;
+  Market?: Address;
   /** Block of the first deployment transaction: where log scans start. */
   fromBlock?: number;
   /** Blockscout API of the explorer, for event history. */
