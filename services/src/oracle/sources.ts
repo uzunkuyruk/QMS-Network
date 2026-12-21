@@ -1,4 +1,4 @@
-/** One exchange quote for ETH/USD. */
+/** One exchange quote for an asset against USD. */
 export interface Quote {
   source: string;
   price: number;
@@ -18,25 +18,33 @@ const num = (x: unknown): number => {
   return n;
 };
 
-/** Public spot endpoints quoting ETH against USD (not a stablecoin). */
-export const ETH_USD_SOURCES: Source[] = [
-  {
-    name: 'coinbase',
-    fetch: async (s) => num((await json('https://api.coinbase.com/v2/prices/ETH-USD/spot', s)).data.amount),
-  },
-  {
-    name: 'kraken',
-    fetch: async (s) => num((await json('https://api.kraken.com/0/public/Ticker?pair=ETHUSD', s)).result.XETHZUSD.c[0]),
-  },
-  {
-    name: 'bitstamp',
-    fetch: async (s) => num((await json('https://www.bitstamp.net/api/v2/ticker/ethusd/', s)).last),
-  },
-  {
-    name: 'gemini',
-    fetch: async (s) => num((await json('https://api.gemini.com/v1/pubticker/ethusd', s)).last),
-  },
-];
+/** Public spot endpoints quoting an asset against USD (not a stablecoin). */
+export function spotSources(asset: 'ETH' | 'BTC'): Source[] {
+  const lower = asset.toLowerCase();
+  const kraken = asset === 'ETH' ? { pair: 'ETHUSD', key: 'XETHZUSD' } : { pair: 'XBTUSD', key: 'XXBTZUSD' };
+  return [
+    {
+      name: 'coinbase',
+      fetch: async (s) => num((await json(`https://api.coinbase.com/v2/prices/${asset}-USD/spot`, s)).data.amount),
+    },
+    {
+      name: 'kraken',
+      fetch: async (s) =>
+        num((await json(`https://api.kraken.com/0/public/Ticker?pair=${kraken.pair}`, s)).result[kraken.key].c[0]),
+    },
+    {
+      name: 'bitstamp',
+      fetch: async (s) => num((await json(`https://www.bitstamp.net/api/v2/ticker/${lower}usd/`, s)).last),
+    },
+    {
+      name: 'gemini',
+      fetch: async (s) => num((await json(`https://api.gemini.com/v1/pubticker/${lower}usd`, s)).last),
+    },
+  ];
+}
+
+export const ETH_USD_SOURCES: Source[] = spotSources('ETH');
+export const BTC_USD_SOURCES: Source[] = spotSources('BTC');
 
 export async function collect(sources: Source[], timeoutMs = 5_000): Promise<{ quotes: Quote[]; errors: string[] }> {
   const results = await Promise.allSettled(

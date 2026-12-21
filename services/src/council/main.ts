@@ -6,7 +6,8 @@
  *   council approve <id>         hybrid-sign (ECDSA + ML-DSA-44) and start the timelock
  *   council cancel <id>          veto
  *   council execute <id>         apply an approved change after its timelock (anyone)
- *   council pause                stop new borrowing immediately (emergency allowlist)
+ *   council pause [token]        stop new borrowing immediately (emergency allowlist)
+ *   council shutdown --confirm   global shutdown: stop the system for good (emergency allowlist)
  *
  * Env: RPC_URL, DEPLOYMENT, COUNCIL_ECDSA_KEY, COUNCIL_MLDSA_SEED (sender pays gas; any key
  * may relay, the signatures are what count: RELAYER_KEY optional).
@@ -21,7 +22,18 @@ import { GOVERNANCE_CTX, HybridKey } from '../hybrid.js';
 import { findLogs } from '../logs.js';
 
 const STATUS = ['None', 'Proposed', 'Approved', 'Executed', 'Cancelled'];
-const PARAMS = ['MinCollateralRatio', 'LiquidationRatio', 'LiquidationBonus', 'DebtCeiling', 'MinDebt', 'StabilityFee'];
+const PARAMS = [
+  'MinCollateralRatio',
+  'LiquidationRatio',
+  'LiquidationBonus',
+  'DebtCeiling',
+  'MinDebt',
+  'StabilityFee',
+  'RedemptionFee',
+  'SavingsRate',
+  'PsmCeiling',
+  'PsmFee',
+];
 const ACTION = { ApproveProposal: 0, CancelProposal: 1, QueueCall: 2, CancelCall: 3, EmergencyCall: 4 } as const;
 
 const dep = loadDeployment();
@@ -110,14 +122,22 @@ switch (cmd) {
   case 'execute':
     await send('execute', [BigInt(arg!)]);
     break;
-  case 'pause': {
-    const data = encodeFunctionData({ abi: VaultEngineAbi, functionName: 'setMintPaused', args: [dep.TestWETH, true] });
+  case 'pause':
+  case 'shutdown': {
+    if (cmd === 'shutdown' && arg !== '--confirm') {
+      console.log('A global shutdown cannot be undone. Run `council shutdown --confirm` to proceed.');
+      process.exit(1);
+    }
+    const data =
+      cmd === 'pause'
+        ? encodeFunctionData({ abi: VaultEngineAbi, functionName: 'setMintPaused', args: [(arg as Hex) ?? dep.TestWETH, true] })
+        : encodeFunctionData({ abi: VaultEngineAbi, functionName: 'shutdown' });
     const payload = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes' }], [dep.VaultEngine, data]));
     const sig = await councilSig(ACTION.EmergencyCall, payload);
     await send('emergencyCall', [dep.VaultEngine, data, sig]);
     break;
   }
   default:
-    console.log('usage: council <list|show|approve|cancel|execute|pause> [id]');
+    console.log('usage: council <list|show|approve|cancel|execute|pause|shutdown> [id|token|--confirm]');
     process.exit(1);
 }

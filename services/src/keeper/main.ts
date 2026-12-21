@@ -1,12 +1,16 @@
 /**
- * Liquidation keeper. Watches every vault and liquidates those below the liquidation ratio,
- * paying with its own qUSD and receiving the collateral plus the bonus.
+ * Keeper. For every collateral it watches each vault and:
+ *  - liquidates vaults below the liquidation ratio, with its own qUSD first and otherwise
+ *    through the StabilityPool (anyone may trigger a pool liquidation; the bonus goes to the
+ *    pool's depositors);
+ *  - after a global shutdown, settles every vault at the final price and then fixes the cash
+ *    ratio, so qUSD holders can cash out.
  *
  * Env: RPC_URL, DEPLOYMENT, KEEPER_KEY, [POLL=15], [FROM_BLOCK=0]
  */
-import { maxUint256 } from 'viem';
+import { maxUint256, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { QUSDAbi, VaultEngineAbi } from '../abi.js';
+import { QUSDAbi, StabilityPoolAbi, VaultEngineAbi } from '../abi.js';
 import { clients } from '../chain.js';
 import { env, envHex, loadDeployment } from '../config.js';
 import { vaultOwners, vaultStates } from './scan.js';
@@ -16,46 +20,96 @@ const account = privateKeyToAccount(envHex('KEEPER_KEY'));
 const { pub, wallet } = clients(account);
 const poll = Number(env('POLL', '15')) * 1000;
 const fromBlock = BigInt(env('FROM_BLOCK', String(dep.fromBlock ?? 0)));
-const token = dep.TestWETH;
+const engine = dep.VaultEngine;
 
 const log = (msg: string, extra: Record<string, unknown> = {}) =>
   console.log(JSON.stringify({ t: new Date().toISOString(), svc: 'keeper', msg, ...extra }, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
 
-async function tick() {
-  const qusd = dep.QUSD ?? (await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'qusd' }));
-  const c = await pub.readContract({ address: dep.VaultEngine, abi: VaultEngineAbi, functionName: 'collateral', args: [token] });
-  const owners = await vaultOwners(pub, dep.VaultEngine, token, fromBlock, dep.explorerApi);
-  const states = await vaultStates(pub, dep.VaultEngine, token, owners);
+async function send(address: Address, abi: any, functionName: string, args: readonly unknown[]) {
+  const { request, result } = await pub.simulateContract({ account, address, abi, functionName, args } as any);
+  const hash = await wallet!.writeContract(request as any);
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  return { result: result as any, hash, status: rc.status };
+}
+
+async function collaterals(): Promise<Address[]> {
+  const n = await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'collateralCount' });
+  return Promise.all(
+    Array.from({ length: Number(n) }, (_, i) =>
+      pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'collateralTokens', args: [BigInt(i)] }),
+    ),
+  );
+}
+
+async function liquidations(token: Address, qusd: Address) {
+  const c = await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'collateral', args: [token] });
+  const owners = await vaultOwners(pub, engine, token, fromBlock, dep.explorerApi);
+  const states = await vaultStates(pub, engine, token, owners);
   const unsafe = states
     .filter((s) => s.debt > 0n && s.ratioBps < BigInt(c.liquidationRatioBps))
     .sort((a, b) => (b.debt > a.debt ? 1 : -1)); // largest first
-  if (unsafe.length === 0) return;
-
-  let balance = await pub.readContract({ address: qusd, abi: QUSDAbi, functionName: 'balanceOf', args: [account.address] });
   for (const v of unsafe) {
-    if (balance === 0n) {
-      log('out of qUSD', { pending: unsafe.length });
-      return;
-    }
+    const own = await pub.readContract({ address: qusd, abi: QUSDAbi, functionName: 'balanceOf', args: [account.address] });
     try {
-      const { request, result } = await pub.simulateContract({
-        account,
-        address: dep.VaultEngine,
-        abi: VaultEngineAbi,
-        functionName: 'liquidate',
-        args: [token, v.owner, balance < maxUint256 ? balance : maxUint256, account.address],
-      });
-      const hash = await wallet!.writeContract(request);
-      const rc = await pub.waitForTransactionReceipt({ hash });
-      balance -= result[0];
-      log('liquidated', { owner: v.owner, ratioBps: v.ratioBps, repaid: result[0], seized: result[1], tx: hash, status: rc.status });
+      if (own > 0n) {
+        const r = await send(engine, VaultEngineAbi, 'liquidate', [token, v.owner, own < maxUint256 ? own : maxUint256, account.address]);
+        log('liquidated', { token, owner: v.owner, ratioBps: v.ratioBps, repaid: r.result[0], seized: r.result[1], tx: r.hash, status: r.status });
+      } else if (dep.StabilityPool) {
+        const r = await send(dep.StabilityPool, StabilityPoolAbi, 'liquidate', [token, v.owner]);
+        log('pool liquidated', { token, owner: v.owner, ratioBps: v.ratioBps, repaid: r.result[0], seized: r.result[1], tx: r.hash, status: r.status });
+      } else {
+        log('no qUSD to liquidate with', { token, owner: v.owner });
+      }
     } catch (e) {
-      log('liquidation skipped', { owner: v.owner, error: String(e).slice(0, 300) });
+      log('liquidation skipped', { token, owner: v.owner, error: String(e).slice(0, 300) });
     }
   }
 }
 
-log('starting', { keeper: account.address, engine: dep.VaultEngine });
+async function windDown(tokens: Address[]) {
+  if (await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'cashReady' })) return;
+  let open = 0;
+  for (const token of tokens) {
+    if ((await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'finalPrice', args: [token] })) === 0n) {
+      try {
+        const r = await send(engine, VaultEngineAbi, 'fixPrice', [token]);
+        log('final price fixed', { token, tx: r.hash });
+      } catch (e) {
+        log('final price not available yet', { token, error: String(e).slice(0, 200) });
+        open++;
+        continue;
+      }
+    }
+    const owners = await vaultOwners(pub, engine, token, fromBlock, dep.explorerApi);
+    for (const owner of owners) {
+      const [, norm] = await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'vaults', args: [token, owner] });
+      if (norm === 0n) continue;
+      try {
+        const r = await send(engine, VaultEngineAbi, 'settleVault', [token, owner]);
+        log('vault settled', { token, owner, tx: r.hash });
+      } catch (e) {
+        open++;
+        log('settle failed', { token, owner, error: String(e).slice(0, 200) });
+      }
+    }
+  }
+  if (open === 0) {
+    const r = await send(engine, VaultEngineAbi, 'fixCash', []);
+    log('cash ready', { tx: r.hash });
+  }
+}
+
+async function tick() {
+  const tokens = await collaterals();
+  if ((await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'shutdownAt' })) !== 0n) {
+    await windDown(tokens);
+    return;
+  }
+  const qusd = dep.QUSD ?? (await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'qusd' }));
+  for (const token of tokens) await liquidations(token, qusd);
+}
+
+log('starting', { keeper: account.address, engine });
 for (;;) {
   try {
     await tick();

@@ -31,13 +31,19 @@ forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --slow --unlocked 
   || { tail -20 /tmp/qusd-devnet-deploy.log; exit 1; }
 
 python3 - "$ROOT" <<'PY'
-import json, subprocess, sys
+import json, os, subprocess, sys
 root = sys.argv[1]
 run = json.load(open(f"{root}/contracts/broadcast/Deploy.s.sol/19480/run-latest.json"))
 out = {"chainId": 19480, "network": "local anvil devnet"}
+# Two TestToken instances (wrapped BTC, then the PSM's stablecoin) and the market pool get
+# clearer names in the address book.
+alias = {"ConstantProductPool": ["Market"], "TestToken": ["TestWBTC", "TestUSDC"]}
 for t in run["transactions"]:
     if t["transactionType"] == "CREATE":
-        out[t["contractName"]] = t["contractAddress"]
+        names = alias.get(t["contractName"])
+        out[names.pop(0) if names else t["contractName"]] = t["contractAddress"]
+if "MLDSA44Verifier" not in out and os.environ.get("VERIFIER"):
+    out["MLDSA44Verifier"] = os.environ["VERIFIER"]
 q = subprocess.check_output(["cast", "call", out["VaultEngine"], "qusd()(address)", "--rpc-url", f"http://127.0.0.1:{__import__('os').environ.get('PORT','8545')}"]).decode().strip()
 out["QUSD"] = q
 for path in (f"{root}/services/deployments/local.json", f"{root}/app/public/deployment.local.json"):

@@ -10,6 +10,11 @@ export interface Deployment {
   RiskGovernor: Address;
   TestWETH: Address;
   QUSD?: Address;
+  TestWBTC?: Address;
+  TestUSDC?: Address;
+  SavingsQUSD?: Address;
+  StabilityPool?: Address;
+  Market?: Address;
   /** Block of the first deployment transaction: where log scans start. */
   fromBlock?: number;
   /** Blockscout API of the chain's explorer, used for log history (see logs.ts). */
@@ -31,7 +36,19 @@ export function envHex(name: string): Hex {
 export function loadDeployment(path = env('DEPLOYMENT', 'deployments/19480.json')): Deployment {
   const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
   const d: Record<string, unknown> = { chainId: Number(raw.chainId ?? 19480) };
-  for (const k of ['MLDSA44Verifier', 'HybridOracle', 'VaultEngine', 'RiskGovernor', 'TestWETH', 'QUSD']) {
+  for (const k of [
+    'MLDSA44Verifier',
+    'HybridOracle',
+    'VaultEngine',
+    'RiskGovernor',
+    'TestWETH',
+    'QUSD',
+    'TestWBTC',
+    'TestUSDC',
+    'SavingsQUSD',
+    'StabilityPool',
+    'Market',
+  ]) {
     if (typeof raw[k] === 'string') d[k] = getAddress(raw[k] as string);
   }
   if (typeof raw.fromBlock === 'number') d.fromBlock = raw.fromBlock;
@@ -42,3 +59,5 @@ export function loadDeployment(path = env('DEPLOYMENT', 'deployments/19480.json'
 export const feedId = (symbol: string): Hex => keccak256(toBytes(symbol));
 /** keccak256("ETH/USD"), the feed id used on-chain. */
 export const ETH_USD = feedId('ETH/USD');
+/** keccak256("BTC/USD"). */
+export const BTC_USD = feedId('BTC/USD');

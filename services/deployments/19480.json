@@ -1,12 +1,17 @@
 {
   "chainId": 19480,
   "network": "QMS Testnet",
-  "MLDSA44Verifier": "0x33cabe2a0a9e8663dd6259d472dc89bc55120be4",
-  "HybridOracle": "0x39a222dbff76fd2ba172ac17eeb48f1ccfadd261",
-  "VaultEngine": "0x7e42a66fab750b1adb6649a2bd35a6d249e80fea",
-  "RiskGovernor": "0x9b7cde9c4ac931910e1ed54428eded06c24b07a1",
-  "TestWETH": "0xc78d342491116150b6007dd0f852607540fb9f5c",
-  "QUSD": "0xE9FDECfeEAB052DC343F64Dbb6327094c7ac6Bb2",
-  "fromBlock": 178374,
-  "explorerApi": "https://testnet.qmsscan.io/api"
+  "explorerApi": "https://testnet.qmsscan.io/api",
+  "HybridOracle": "0xf7df65dc016dbac5da0839389033fdf582225f34",
+  "VaultEngine": "0x86d45858c46df6708d861dd01937475e0ce2f99f",
+  "RiskGovernor": "0x3e72bd6def7e1ad7e29cd0034eb201c45b2bdbaf",
+  "TestWETH": "0xb757109579b2ec5b3eb21b7a1a1ec343d8ed9929",
+  "TestWBTC": "0x84110177476e659e9fe56f2fe28a9ebb647c62f0",
+  "TestUSDC": "0x65e878e4de0ea58adf1efedc489fd1cc9eae34ff",
+  "SavingsQUSD": "0xfdd97a2ee0ac4470d3ef71fc8e94d8beab243136",
+  "StabilityPool": "0x95abbd59674ff5712cbb1f4711d5026b220c8f7d",
+  "Market": "0xc3a1c747dd2f088f7519de5890579fa58c362156",
+  "MLDSA44Verifier": "0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4",
+  "QUSD": "0x6c65D46b8D990f0B643FE30Bd9d20aF256dFcE65",
+  "fromBlock": 185761
 }

@@ -26,4 +26,8 @@ export const PARAM_INDEX = {
   DebtCeiling: 3,
   MinDebt: 4,
   StabilityFee: 5,
+  RedemptionFee: 6,
+  SavingsRate: 7,
+  PsmCeiling: 8,
+  PsmFee: 9,
 } as const;
