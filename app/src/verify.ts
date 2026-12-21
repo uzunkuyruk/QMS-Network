@@ -74,15 +74,31 @@ export interface History {
   explorerApi?: string;
 }
 
-export async function verifyLatest(pub: PublicClient, oracle: Address, feedId: Hex, from: History = {}): Promise<Verification | undefined> {
+/** A PriceUpdated log to verify: where the update landed on-chain. */
+export interface UpdateRef {
+  blockNumber: bigint;
+  transactionHash: Hex;
+}
+
+/** Finds the most recent update of `feedId` by scanning back from the head in 100-block steps. */
+export async function latestUpdate(pub: PublicClient, oracle: Address, feedId: Hex): Promise<UpdateRef | undefined> {
   const head = await pub.getBlockNumber();
   const logs = await recentLogs(
     (fromBlock, toBlock) => pub.getLogs({ address: oracle, event: PRICE_UPDATED, args: { feedId }, fromBlock, toBlock }),
     head,
   );
   const log = logs[logs.length - 1];
-  if (!log) return undefined;
-  const tx = await pub.getTransaction({ hash: log.transactionHash! });
+  return log ? { blockNumber: log.blockNumber!, transactionHash: log.transactionHash! } : undefined;
+}
+
+export async function verifyLatest(pub: PublicClient, oracle: Address, feedId: Hex, from: History = {}): Promise<Verification | undefined> {
+  const log = await latestUpdate(pub, oracle, feedId);
+  return log ? verifyUpdate(pub, oracle, log, from) : undefined;
+}
+
+/** Re-verifies both signatures of every signer of the update in `log`, and checks its finality. */
+export async function verifyUpdate(pub: PublicClient, oracle: Address, log: UpdateRef, from: History = {}): Promise<Verification | undefined> {
+  const tx = await pub.getTransaction({ hash: log.transactionHash });
   const call = decodeFunctionData({ abi: HybridOracleAbi, data: tx.input });
   if (call.functionName !== 'submit') return undefined;
   const [batch, idx, sigs] = call.args;
@@ -115,9 +131,9 @@ export async function verifyLatest(pub: PublicClient, oracle: Address, feedId: H
   let finalized = false;
   try {
     const fin = await pub.getBlock({ blockTag: 'finalized' });
-    finalized = fin.number !== null && fin.number >= log.blockNumber!;
+    finalized = fin.number !== null && fin.number >= log.blockNumber;
   } catch {
     finalized = false;
   }
-  return { block: log.blockNumber!, txHash: log.transactionHash!, round: batch.round, timestamp: batch.timestamp, signers, finalized };
+  return { block: log.blockNumber, txHash: log.transactionHash, round: batch.round, timestamp: batch.timestamp, signers, finalized };
 }

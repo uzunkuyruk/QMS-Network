@@ -3,87 +3,224 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>qUSD · post-quantum stablecoin on QMS</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="theme-color" content="#0c091a" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="qUSD is an over-collateralized stablecoin on QMS. Every oracle price and every governance action carries a hybrid ECDSA + ML-DSA-44 signature, verified on-chain and again in your browser." />
+    <title>qUSD · the post-quantum stablecoin on QMS</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <header>
-      <div class="brand"><span class="logo">q</span><span>qUSD</span><span class="tag">post-quantum stablecoin on QMS</span></div>
-      <div class="right"><span id="net" class="pill">…</span><button id="connect">Connect wallet</button></div>
-    </header>
+    <div class="dark">
+      <nav class="nav wrap">
+        <a class="brand" href="#top" aria-label="qUSD home">
+          <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="8" width="8" height="8" fill="currentColor"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2"/></svg>
+          <span>qUSD</span>
+        </a>
+        <div class="links">
+          <a href="#vault">Vault</a>
+          <a href="#oracle">Oracle</a>
+          <a href="#governance">Governance</a>
+          <a href="#security">Security</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+        <div class="right">
+          <span class="chain" title="Chain head and the latest block finalized by QMS hybrid finality"><i id="net-dot" class="dot"></i><span id="net">QMS TESTNET</span><span id="block" class="dim"></span></span>
+          <button id="connect" class="btn">Connect wallet <span aria-hidden="true">→</span></button>
+        </div>
+      </nav>
+
+      <header id="top" class="hero wrap">
+        <div class="pitch">
+          <div class="eyebrow">qUSD — post-quantum stablecoin on QMS</div>
+          <h1>A dollar built to <em>outlive</em> ECDSA.</h1>
+          <p class="lede">qUSD is an over-collateralized stablecoin. Every oracle price and every governance action carries two signatures, classic ECDSA and NIST's post-quantum ML-DSA-44. The contracts check both on-chain, and this page checks them again in your browser.</p>
+          <div class="ctas">
+            <a class="btn" href="#vault">Open a vault <span aria-hidden="true">↓</span></a>
+            <a class="btn line" href="#oracle">Verify it yourself <span aria-hidden="true">↓</span></a>
+          </div>
+          <ul class="facts">
+            <li><b>ML-DSA-44</b><span>FIPS 204, verified in Solidity</span></li>
+            <li><b>Fail-closed</b><span>no fresh price, no new debt</span></li>
+            <li><b>Bounded AI</b><span>proposes, never decides</span></li>
+          </ul>
+        </div>
+
+        <section class="console" aria-label="Live oracle">
+          <i class="tick tl"></i><i class="tick tr"></i><i class="tick bl"></i><i class="tick br"></i>
+          <div class="con-head">
+            <span class="mono-label">ETH / USD · hybrid oracle</span>
+            <span id="state" class="chip">loading</span>
+          </div>
+          <div id="price" class="price">$—</div>
+          <div id="pricesub" class="sub">reading the oracle…</div>
+          <div class="fresh"><div id="fresh-bar"></div></div>
+          <div id="fresh-text" class="tiny">&nbsp;</div>
+          <div class="spark-cap tiny"><span>signed rounds</span><span id="spark-range"></span></div>
+          <svg id="spark" class="spark" viewBox="0 0 400 64" preserveAspectRatio="none" aria-label="Recent signed prices"></svg>
+          <div class="vlist">
+            <div class="vrow" id="chk-ecdsa"><i class="st-ico"></i><div><b>ECDSA</b><small>secp256k1 signature</small></div><span id="d-ecdsa" class="vdet">checking…</span></div>
+            <div class="vrow" id="chk-mldsa"><i class="st-ico"></i><div><b>ML-DSA-44</b><small>FIPS 204 · 2,420-byte signature</small></div><span id="d-mldsa" class="vdet">checking…</span></div>
+            <div class="vrow" id="chk-final"><i class="st-ico"></i><div><b>Finalized</b><small>QMS hybrid finality</small></div><span id="d-final" class="vdet">checking…</span></div>
+          </div>
+          <div id="verifynote" class="tiny">Both signatures are re-verified by this page, not taken from the server.</div>
+        </section>
+      </header>
+    </div>
 
     <main>
-      <section class="card hero">
-        <div>
-          <div class="label">ETH / USD · hybrid oracle</div>
-          <div id="price" class="big">—</div>
-          <div id="feedline" class="muted">loading…</div>
-        </div>
-        <div class="checks">
-          <div class="check" id="chk-ecdsa"><span class="dot"></span><b>ECDSA</b><small>secp256k1</small></div>
-          <div class="check" id="chk-mldsa"><span class="dot"></span><b>ML-DSA-44</b><small>FIPS 204</small></div>
-          <div class="check" id="chk-final"><span class="dot"></span><b>Finalized</b><small>QMS hybrid finality</small></div>
-          <div id="verifynote" class="muted small">Both signatures are re-verified in this browser.</div>
+      <section class="stats-band">
+        <div class="wrap stats">
+          <div><span class="mono-label">qUSD supply</span><b id="s-supply" class="skel">—</b></div>
+          <div><span class="mono-label">Collateral</span><b id="s-coll" class="skel">—</b><small id="s-coll-usd"></small></div>
+          <div><span class="mono-label">System ratio</span><b id="s-ratio" class="skel">—</b></div>
+          <div><span class="mono-label">Debt ceiling used</span><b id="s-util" class="skel">—</b><small id="s-ceiling"></small></div>
+          <div><span class="mono-label">Bad debt</span><b id="s-bad" class="skel">—</b><small id="s-surplus"></small></div>
         </div>
       </section>
 
-      <div class="grid">
-        <section class="card">
-          <h2>Your vault <span class="muted small">tWETH collateral</span></h2>
-          <div id="vault" class="stats">
-            <div><span>Collateral</span><b id="v-coll">—</b></div>
-            <div><span>Debt</span><b id="v-debt">—</b></div>
-            <div><span>Collateral ratio</span><b id="v-ratio">—</b></div>
-            <div><span>Liquidation price</span><b id="v-liq">—</b></div>
-            <div><span>Can borrow</span><b id="v-max">—</b></div>
-            <div class="wide"><span>Wallet</span><b id="v-wallet">—</b></div>
+      <section id="vault" class="block wrap">
+        <div class="eyebrow">01 · Vault</div>
+        <h2>Mint qUSD against <em>tWETH</em>.</h2>
+        <p class="intro">Deposit test WETH, borrow qUSD up to the minimum collateral ratio, repay any time. Everything below happens on QMS Testnet with free test tokens.</p>
+        <div class="vault-grid">
+          <div class="panel">
+            <div class="panel-head"><span class="mono-label">Your position</span><span id="who" class="tiny">not connected</span></div>
+            <div class="gauge">
+              <div class="gauge-top"><span id="v-ratio" class="big-num">—</span><span class="tiny">collateral ratio</span></div>
+              <div class="gauge-bar"><div id="v-bar"></div><i id="g-liq" class="mark-line" title="liquidation ratio"></i><i id="g-min" class="mark-line min" title="minimum ratio"></i></div>
+              <div class="gauge-legend tiny"><span><i class="sw liq"></i>liquidation <b id="g-liq-t">—</b></span><span><i class="sw min"></i>minimum to borrow <b id="g-min-t">—</b></span></div>
+            </div>
+            <dl class="kv">
+              <div><dt>Collateral</dt><dd id="v-coll">—</dd></div>
+              <div><dt>Debt</dt><dd id="v-debt">—</dd></div>
+              <div><dt>Liquidation price</dt><dd id="v-liq">—</dd></div>
+              <div><dt>Can still borrow</dt><dd id="v-max">—</dd></div>
+              <div><dt>Wallet</dt><dd id="v-wallet">—</dd></div>
+            </dl>
           </div>
-          <div class="health"><div id="v-bar"></div></div>
-          <div class="tabs" id="tabs">
-            <button data-op="deposit" class="on">Deposit</button>
-            <button data-op="borrow">Borrow</button>
-            <button data-op="repay">Repay</button>
-            <button data-op="withdraw">Withdraw</button>
-          </div>
-          <form id="act" class="act">
-            <input id="amount" inputmode="decimal" placeholder="0.0" autocomplete="off" />
-            <span id="unit" class="unit">tWETH</span>
-            <button id="go" type="submit">Deposit</button>
-          </form>
-          <div class="row"><button id="faucet" class="ghost">Get 10 test tWETH</button><span id="status" class="muted small"></span></div>
-        </section>
 
-        <section class="card">
-          <h2>System</h2>
-          <div class="stats">
-            <div><span>qUSD supply</span><b id="s-supply">—</b></div>
-            <div><span>Total collateral</span><b id="s-coll">—</b></div>
-            <div><span>System ratio</span><b id="s-ratio">—</b></div>
-            <div><span>Debt ceiling used</span><b id="s-util">—</b></div>
-            <div><span>Fee surplus</span><b id="s-surplus">—</b></div>
-            <div><span>Bad debt</span><b id="s-bad">—</b></div>
+          <div class="panel">
+            <div class="panel-head"><span class="mono-label">Act</span><span class="tiny">QMS Testnet · chain 19480</span></div>
+            <div class="tabs" id="tabs" role="tablist">
+              <button data-op="deposit" class="on" role="tab">Deposit</button>
+              <button data-op="borrow" role="tab">Borrow</button>
+              <button data-op="repay" role="tab">Repay</button>
+              <button data-op="withdraw" role="tab">Withdraw</button>
+            </div>
+            <form id="act" class="act">
+              <label class="field">
+                <input id="amount" inputmode="decimal" placeholder="0.0" autocomplete="off" aria-label="Amount" />
+                <button type="button" id="max" class="max">Max</button>
+                <span id="unit" class="unit">tWETH</span>
+              </label>
+              <div id="preview" class="preview tiny">Enter an amount to preview the new ratio.</div>
+              <button id="go" class="btn wide" type="submit">Connect wallet</button>
+            </form>
+            <div id="guard" class="guard" hidden></div>
+            <div class="row">
+              <button id="faucet" class="btn ghost">Get 10 test tWETH</button>
+              <button id="addtoken" class="btn ghost">Add qUSD to wallet</button>
+            </div>
+            <div id="status" class="status tiny" aria-live="polite"></div>
           </div>
-          <h3>Risk parameters</h3>
-          <div class="stats params">
-            <div><span>Min. ratio</span><b id="p-mcr">—</b></div>
-            <div><span>Liquidation at</span><b id="p-lr">—</b></div>
-            <div><span>Liquidation bonus</span><b id="p-bonus">—</b></div>
-            <div><span>Stability fee</span><b id="p-fee">—</b></div>
-          </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      <section class="card">
-        <h2>Risk governance <span class="muted small">AI proposes · human approves · math enforces</span></h2>
-        <p class="muted small">The risk agent proposes changes inside on-chain bounds, each tied to the hash of its report. Nothing changes until the council approves with an ECDSA + ML-DSA-44 signature; risk-reducing changes wait 1 hour, risk-increasing ones 24 hours.</p>
-        <table>
-          <thead><tr><th>#</th><th>Parameter</th><th>Change</th><th>Status</th><th>Takes effect</th><th>Report</th></tr></thead>
-          <tbody id="props"><tr><td colspan="6" class="muted">—</td></tr></tbody>
-        </table>
+      <section id="oracle" class="block wrap">
+        <div class="eyebrow">02 · Oracle</div>
+        <h2>Every price, <em>signed twice</em>.</h2>
+        <p class="intro">An update counts only if each signer's ECDSA signature and ML-DSA-44 signature are both valid. Breaking one scheme is not enough: an attacker would have to break both.</p>
+        <div class="flow">
+          <div class="node"><span class="mono-label">Sources</span><b>Exchanges</b><small>Coinbase · Kraken · Bitstamp · Gemini, median of at least 3</small></div>
+          <i class="arrow" aria-hidden="true"></i>
+          <div class="node"><span class="mono-label">Signer</span><b>Hybrid signature</b><small>ECDSA + ML-DSA-44 over one EIP-712 digest</small></div>
+          <i class="arrow" aria-hidden="true"></i>
+          <div class="node hot"><span class="mono-label">On-chain</span><b>HybridOracle</b><small>verifies both, ~4.7M gas; freezes moves above 10%</small></div>
+          <i class="arrow" aria-hidden="true"></i>
+          <div class="node"><span class="mono-label">Consumer</span><b>VaultEngine</b><small>fresh price or revert, max age 1 hour</small></div>
+        </div>
+        <div class="panel flush">
+          <div class="panel-head pad"><span class="mono-label">Recent signed rounds</span><a id="oracle-link" class="tiny" target="_blank" rel="noopener">view contract ↗</a></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Round</th><th>Price</th><th>Signed</th><th>Block</th><th>Transaction</th></tr></thead>
+              <tbody id="rounds"><tr><td colspan="5" class="dim">Loading history…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="governance" class="block wrap">
+        <div class="eyebrow">03 · Governance</div>
+        <h2>AI proposes. Humans approve. <em>Math enforces.</em></h2>
+        <p class="intro">Risk parameters move only inside bounds that the contract enforces. The AI agent can propose a change. The change takes effect only after the council signs it with ECDSA and ML-DSA-44 and a timelock has passed.</p>
+        <div class="steps">
+          <div class="step"><span class="num">01</span><b>Risk agent</b><p>Measures volatility (EWMA, λ 0.94), VaR and expected shortfall, then proposes a bounded change. The hash of its report is stored on-chain.</p></div>
+          <div class="step"><span class="num">02</span><b>Council</b><p>Approves with a hybrid ECDSA + ML-DSA-44 signature over the exact change and a nonce. Replayed or altered approvals revert.</p></div>
+          <div class="step"><span class="num">03</span><b>Timelock</b><p>Changes that reduce risk wait 1 hour and changes that add risk wait 24 hours. Each parameter has a hard step limit and a cooldown.</p></div>
+        </div>
+        <div class="params">
+          <div><span class="mono-label">Min. collateral ratio</span><b id="p-mcr">—</b></div>
+          <div><span class="mono-label">Liquidation ratio</span><b id="p-lr">—</b></div>
+          <div><span class="mono-label">Liquidation bonus</span><b id="p-bonus">—</b></div>
+          <div><span class="mono-label">Stability fee</span><b id="p-fee">—</b></div>
+        </div>
+        <div class="panel flush">
+          <div class="panel-head pad"><span class="mono-label">Proposals</span><span class="tiny">newest first</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>Parameter</th><th>Change</th><th>Status</th><th>Takes effect</th><th>Report</th></tr></thead>
+              <tbody id="props"><tr><td colspan="6" class="dim">Loading proposals…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="security" class="block wrap">
+        <div class="eyebrow">04 · Security</div>
+        <h2>Fail-closed <em>by design</em>.</h2>
+        <p class="intro">If the oracle goes quiet or reports a jump that needs confirmation, nothing can add risk. Users can still repay debt and add collateral.</p>
+        <div class="panel flush">
+          <div class="table-wrap">
+            <table class="matrix">
+              <thead><tr><th>Oracle state</th><th>Deposit</th><th>Repay</th><th>Borrow</th><th>Withdraw</th><th>Liquidate</th></tr></thead>
+              <tbody>
+                <tr id="m-live"><td>Fresh <span class="tiny">signed within the last hour</span></td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+                <tr id="m-stale"><td>Stale or frozen</td><td class="y">✓</td><td class="y">✓</td><td class="n">✗</td><td class="n">✗ <span class="tiny">only debt-free vaults</span></td><td class="n">✗</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cards">
+          <div class="card"><span class="mono-label">Hybrid</span><b>Both or nothing</b><p>A signature passes only when ECDSA and ML-DSA-44 both verify. A future quantum computer that breaks ECDSA still cannot forge a price.</p></div>
+          <div class="card"><span class="mono-label">Keys</span><b>Hashed on-chain</b><p>Contracts store keccak256 of each expanded 15 KB ML-DSA key. Every signature carries the key, and the contract checks it against that hash.</p></div>
+          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>Tested against noble-post-quantum vectors, with signature fuzzing and stateful accounting invariants. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
+          <div class="card"><span class="mono-label">Status</span><b>Testnet, not audited</b><p>Research software running on QMS Testnet. The threat model and known limitations are in <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">SECURITY.md ↗</a>.</p></div>
+        </div>
+      </section>
+
+      <section id="contracts" class="block wrap last">
+        <div class="eyebrow">05 · Contracts</div>
+        <h2>Open source. <em>Verified</em> on QMS Scan.</h2>
+        <div id="contract-list" class="contracts"></div>
       </section>
     </main>
 
-    <footer id="contracts" class="muted small"></footer>
+    <footer class="dark foot">
+      <div class="wrap foot-in">
+        <div>
+          <a class="brand" href="#top"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"/><rect x="8" y="8" width="8" height="8" fill="currentColor"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2"/></svg><span>qUSD</span></a>
+          <p class="tiny">An independent project built on QMS Testnet for the QMS Builder Program. Testnet only, with no real value. Not audited.</p>
+        </div>
+        <div class="foot-links">
+          <a href="https://github.com/uzunkuyruk/QMS-Network" target="_blank" rel="noopener">Source</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">Security</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/DEPLOY.md" target="_blank" rel="noopener">Run it</a>
+          <a href="https://testnet.qmsscan.io" target="_blank" rel="noopener">QMS Scan</a>
+        </div>
+      </div>
+    </footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
