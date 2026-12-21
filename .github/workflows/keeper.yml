@@ -1,0 +1,104 @@
+name: keeper
+
+# Runs the protocol's bots on QMS Testnet without anyone at a terminal.
+#
+# Each run first starts the AI risk agent once. It reads the chain, runs the risk model and,
+# when a change passes the on-chain policy and no proposal for that parameter is already open,
+# proposes it to RiskGovernor bound to its report's hash. The report is then committed under
+# services/reports so the council (and anyone) can check the hash. Nothing takes effect until
+# the council approves with a hybrid signature and the timelock passes.
+#
+# Then the keeper runs for about 5.5 hours: it liquidates unsafe vaults (through the stability
+# pool when it holds no qUSD) and keeps the qUSD/tWETH market at $1 by arbitrage, buying below
+# $1 and redeeming, or minting through the PSM and selling above $1. Before the job limit it
+# starts its own successor, as the oracle workflow does.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   KEEPER_KEY         the keeper's private key (0x…); without it the job only prints a notice
+#   AGENT_KEY          the risk agent's private key (0x…); optional, the agent is skipped without it
+#   ANTHROPIC_API_KEY  optional; with it Claude reviews each risk report
+
+on:
+  schedule:
+    - cron: '7 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the agent's reports
+  actions: write # to start the next run
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check secrets
+        id: keys
+        env:
+          KEEPER: ${{ secrets.KEEPER_KEY }}
+          AGENT: ${{ secrets.AGENT_KEY }}
+        run: |
+          if [ -n "$KEEPER" ]; then echo "keeper=true" >> "$GITHUB_OUTPUT"; else echo "::notice::KEEPER_KEY is not set; the keeper does not run."; fi
+          if [ -n "$AGENT" ]; then echo "agent=true" >> "$GITHUB_OUTPUT"; else echo "::notice::AGENT_KEY is not set; the risk agent does not run."; fi
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.keeper == 'true' || steps.keys.outputs.agent == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.keeper == 'true' || steps.keys.outputs.agent == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - name: Install
+        if: steps.keys.outputs.keeper == 'true' || steps.keys.outputs.agent == 'true'
+        working-directory: services
+        run: npm ci --no-audit --no-fund
+      - name: Risk agent
+        id: agent
+        if: steps.keys.outputs.agent == 'true'
+        continue-on-error: true
+        working-directory: services
+        env:
+          DEPLOYMENT: deployments/19480.json
+          AGENT_KEY: ${{ secrets.AGENT_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LLM: ${{ secrets.ANTHROPIC_API_KEY != '' && 'on' || 'off' }}
+          DRY_RUN: '0'
+          REPORT_DIR: reports
+          REPORT_BASE_URI: https://github.com/${{ github.repository }}/blob/main/services/reports
+          PROPOSED_FILE: ${{ runner.temp }}/proposed.txt
+        run: |
+          timeout 600 npx tsx src/agent/main.ts
+          if [ -s "$PROPOSED_FILE" ]; then echo "proposed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Publish the report of a new proposal
+        if: steps.agent.outputs.proposed == 'true' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "qusd-risk-agent"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          xargs -a "$RUNNER_TEMP/proposed.txt" -I{} git add -f "services/{}"
+          git commit -m "Risk agent: report for a new on-chain proposal"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
+      - name: Keeper
+        if: steps.keys.outputs.keeper == 'true'
+        working-directory: services
+        env:
+          DEPLOYMENT: deployments/19480.json
+          KEEPER_KEY: ${{ secrets.KEEPER_KEY }}
+          POLL: '60'
+        run: |
+          echo "start=$(date +%s)" >> "$GITHUB_ENV"
+          # Exit code 124 is the planned stop; anything else fails the step.
+          timeout 19200 npx tsx src/keeper/main.ts || [ $? -eq 124 ]
+      - name: Start the next run
+        if: always() && steps.keys.outputs.keeper == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ $(( $(date +%s) - ${start:-0} )) -gt 600 ]; then
+            gh workflow run keeper.yml --repo "$GITHUB_REPOSITORY" --ref main
+          else
+            echo "::warning::The keeper stopped within 10 minutes; leaving the restart to the cron."
+          fi

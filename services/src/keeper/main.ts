@@ -3,16 +3,18 @@
  *  - liquidates vaults below the liquidation ratio, with its own qUSD first and otherwise
  *    through the StabilityPool (anyone may trigger a pool liquidation; the bonus goes to the
  *    pool's depositors);
+ *  - keeps the market pool at $1 by arbitrage (see peg.ts);
  *  - after a global shutdown, settles every vault at the final price and then fixes the cash
  *    ratio, so qUSD holders can cash out.
  *
- * Env: RPC_URL, DEPLOYMENT, KEEPER_KEY, [POLL=15], [FROM_BLOCK=0]
+ * Env: RPC_URL, DEPLOYMENT, KEEPER_KEY, [POLL=15], [FROM_BLOCK=0], [PEG=1], [ONCE=0] (one pass, then exit), and peg.ts's
  */
 import { maxUint256, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { QUSDAbi, StabilityPoolAbi, VaultEngineAbi } from '../abi.js';
 import { clients, withHeadroom } from '../chain.js';
 import { env, envHex, loadDeployment } from '../config.js';
+import { peg } from './peg.js';
 import { vaultOwners, vaultStates } from './scan.js';
 
 const dep = loadDeployment();
@@ -108,9 +110,20 @@ async function tick() {
   }
   const qusd = dep.QUSD ?? (await pub.readContract({ address: engine, abi: VaultEngineAbi, functionName: 'qusd' }));
   for (const token of tokens) await liquidations(token, qusd);
+  if (env('PEG', '1') !== '0') {
+    try {
+      await peg({ pub: pub as any, wallet: wallet!, account, dep, send, log, fromBlock });
+    } catch (e) {
+      log('peg failed', { error: String(e).slice(0, 300) });
+    }
+  }
 }
 
 log('starting', { keeper: account.address, engine });
+if (env('ONCE', '0') === '1') {
+  await tick();
+  process.exit(0);
+}
 for (;;) {
   try {
     await tick();

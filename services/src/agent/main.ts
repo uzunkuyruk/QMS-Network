@@ -3,10 +3,12 @@
  * council, publishes the report, and proposes changes on-chain, each bound to the report's hash.
  *
  * Env: RPC_URL, DEPLOYMENT, AGENT_KEY, [DRY_RUN=1], [LLM=on|off], [REPORT_DIR=reports],
- *      [REPORT_BASE_URI], [PRICE_HISTORY=file.json], [PEG_PRICE], [FROM_BLOCK=0]
+ *      [REPORT_BASE_URI], [PRICE_HISTORY=file.json], [PEG_PRICE], [FROM_BLOCK=0],
+ *      [PROPOSED_FILE] (the report's path is appended here when a proposal is sent, so a
+ *      scheduled run knows to publish the report)
  * Claude credentials: `ant auth login`, or ANTHROPIC_API_KEY.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { keccak256, toBytes, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { RiskGovernorAbi } from '../abi.js';
@@ -60,9 +62,23 @@ if ('review' in llm) console.log(`\n[${llm.model}] ${llm.review.verdict}: ${llm.
 else console.log(`\n(LLM review skipped: ${llm.skipped})`);
 console.log(`\nreport ${file}\nhash   ${hash}`);
 
+// Parameters that already have a proposal waiting for the council or the timelock: the agent
+// does not stack a second one on top, so scheduled runs cannot flood the council.
+const open = new Set<number>();
+const count = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposalCount' });
+for (let i = 0n; i < count; i++) {
+  const p = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'proposal', args: [i] });
+  if (p.token.toLowerCase() === token.toLowerCase() && (p.status === 1 || p.status === 2)) open.add(Number(p.param));
+}
+
+let sent = 0;
 for (const r of report.recommendations) {
   const value = onchainValue(r);
   const param = PARAM_INDEX[r.param as keyof typeof PARAM_INDEX];
+  if (open.has(Number(param))) {
+    console.log(`\n${r.param}: ${r.current} -> ${r.proposed}: a proposal for this parameter is already open; not proposing again.`);
+    continue;
+  }
   const [ok, why] = await pub.readContract({ address: dep.RiskGovernor, abi: RiskGovernorAbi, functionName: 'checkPolicy', args: [token, param, value] });
   console.log(`\n${r.param}: ${r.current} -> ${r.proposed} (model target ${r.target})\n  ${r.reason}\n  on-chain policy: ${ok ? 'ok' : `rejected (${why})`}`);
   if (!ok || dryRun) continue;
@@ -76,5 +92,7 @@ for (const r of report.recommendations) {
   const tx = await wallet!.writeContract({ ...request, gas: withHeadroom(await pub.estimateContractGas(request)) });
   await pub.waitForTransactionReceipt({ hash: tx });
   console.log(`  proposed #${result} in ${tx}`);
+  sent++;
 }
+if (sent > 0 && process.env.PROPOSED_FILE) appendFileSync(process.env.PROPOSED_FILE, `${file}\n`);
 if (dryRun) console.log('\nDRY_RUN: nothing sent. Set DRY_RUN=0 to propose.');
