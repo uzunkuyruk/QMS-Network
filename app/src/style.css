@@ -221,7 +221,7 @@ td.dim { color: var(--pewter-400); white-space: normal; }
 .pill.Cancelled { color: var(--red-700); border-color: rgba(192, 64, 64, .4); }
 .matrix td { font-family: var(--sans); font-size: 15px; }
 .matrix th:not(:first-child), .matrix td:not(:first-child) { width: 14%; }
-.spark-cap { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.spark-cap { display: flex; justify-content: space-between; margin: 16px 0 4px; }
 .matrix td:first-child { font-weight: 500; }
 .matrix td.y { color: var(--mint-700); font-weight: 600; }
 .matrix td.n { color: var(--red-700); font-weight: 600; }

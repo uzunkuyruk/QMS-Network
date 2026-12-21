@@ -161,3 +161,10 @@ The agent separates **deciding** from **explaining**:
    it.
 
 The badges therefore say what the page itself checked, not what a server claims.
+
+Event history (price rounds, signer registration, proposals) comes from the QMS Scan (Blockscout)
+logs API, because the public RPC serves at most 100 blocks per `eth_getLogs` call. The page reads
+the feed with `feed()` rather than `getPrice()`, so it can still show the last signed price when
+that price is stale or frozen. It marks the price as stale and lists which vault actions the
+contracts still allow (deposit and repay). Each part of the page loads on its own, so a slow
+history scan never blanks the numbers.

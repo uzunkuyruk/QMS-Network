@@ -1,12 +1,15 @@
 # qUSD: a post-quantum secured stablecoin on QMS
 
+[![ci](https://github.com/uzunkuyruk/QMS-Network/actions/workflows/ci.yml/badge.svg)](https://github.com/uzunkuyruk/QMS-Network/actions/workflows/ci.yml)
+**[Live app](https://uzunkuyruk.github.io/QMS-Network/)** · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Run it](docs/DEPLOY.md)
+
 qUSD is an over-collateralized USD stablecoin for the [QMS Network](https://qms.finance). Its
 trust-critical paths use the same hybrid cryptography QMS uses for finality: **ECDSA and
 ML-DSA-44 (FIPS 204), both required, verified on-chain in Solidity.** Its risk parameters are
 managed by **an AI agent that proposes, a human council that approves, and contract-enforced
 bounds**.
 
-![qUSD app on QMS Testnet: the latest price re-verified in the browser](docs/screenshot-testnet.png)
+![The qUSD app on QMS Testnet: a live hybrid-signed price, re-verified in the browser](docs/screenshot-testnet.png)
 
 ## Live on QMS Testnet
 
@@ -15,7 +18,9 @@ bounds**.
 Deployed on QMS Testnet (chain id 19480) from block 178374. The sources are verified on QMS Scan.
 The first hybrid-signed ETH/USD price was published in
 [`0x9cccd583…6317c`](https://testnet.qmsscan.io/tx/0x9cccd583fd5f403523d6ae9535b1d55e0ec3370b55c4eada3782c0da5f56317c)
-(4.71M gas). The web app re-verified both of its signatures and its finality in the browser.
+(4.71M gas). The web app re-verifies both signatures of the latest round, and its finality, in
+the visitor's browser. When no fresh price arrives, it shows the last signed price as stale and
+which actions the contracts still allow.
 
 | Contract | Address |
 |---|---|
@@ -109,17 +114,22 @@ npm run dev                         # open http://localhost:5173/?net=local
 ### Tests
 
 ```bash
-cd contracts && forge test          # 73 tests: unit, fuzz, invariant, end-to-end
+cd contracts && forge test          # 85 tests: unit, fuzz, invariant, end-to-end
 cd services && npm test             # 14 tests, including the whole stack on the devnet
 ```
 
 The Solidity tests sign with real ML-DSA-44 keys through `vm.ffi` (Node and `@noble/post-quantum`).
-The invariant suite drives random deposits, borrows, repayments, withdrawals, price moves, time
-jumps and liquidations, and checks after every step that:
+Two invariant suites run thousands of random action sequences and check after every step that:
 
 - `sum(vault debt) + bad debt == qUSD supply + fee surplus`, with rounding only in the protocol's favour;
-- the engine holds exactly the collateral it accounts for;
-- no vault holds dust debt.
+- the engine holds exactly the collateral it accounts for, and no vault holds dust debt;
+- no borrow or withdrawal leaves a vault below the minimum ratio, and only unsafe vaults are liquidated;
+- while the price feed is down, nothing that adds risk succeeds;
+- the oracle never accepts a jump outside its band without a later confirmation, and `getPrice`
+  returns the stored fresh price or reverts.
+
+Planted bugs in the oracle band and the withdrawal check are caught by these suites. Slither runs
+in CI; the triage of its findings is in [SECURITY.md](docs/SECURITY.md#static-analysis).
 
 ## Gas (measured)
 
@@ -132,8 +142,10 @@ jumps and liquidations, and checks after every step that:
 | Council approval (hybrid signature) | ~4.7M |
 | Largest deployment transaction | 15.0M |
 
-All of these fit a 30M-gas block. QMS fees are paid in QMS, which makes post-quantum verification
-on-chain affordable here in a way it is not on Ethereum mainnet.
+Each transaction fits QMS Testnet's per-transaction cap of 16.78M gas (EIP-7825, Osaka) and its
+36M-gas blocks. QMS fees are paid in QMS at about 0.1 gwei, so a hybrid-signed price update costs
+about 0.0005 QMS. That makes post-quantum verification on-chain affordable here in a way it is not
+on Ethereum mainnet.
 
 ## Documentation
 

@@ -76,11 +76,19 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
    - Services: an oracle signer (median of 4 exchanges), a liquidation keeper, the agent and a
      council CLI.
    - The web app re-verifies the latest price **in the browser**: the ECDSA signature, the
-     ML-DSA-44 signature, and QMS finality.
+     ML-DSA-44 signature, and QMS finality. It shows the signed price history, a ratio preview
+     for every vault action, and, when the price is stale, which actions the contracts still
+     allow.
 
-Quality: 73 Foundry tests (unit, fuzz, invariant, end-to-end) and 14 service tests, including
-the whole stack on a devnet. The docs include a threat model with known limitations
-(`docs/SECURITY.md`).
+Quality:
+- 85 Foundry tests (unit, fuzz, invariant, end-to-end) and 14 service tests, including the whole
+  stack on a devnet.
+- Two invariant suites drive thousands of random action sequences. They check solvency, that no
+  unsafe position can be opened, that only unsafe vaults are liquidated, that nothing adds risk
+  while the feed is down, and that no oracle jump outside the band is accepted without
+  confirmation. Planted bugs are caught.
+- Slither static analysis runs in CI, with every finding triaged in `docs/SECURITY.md`, next to
+  the threat model and known limitations.
 
 ## Why QMS
 
