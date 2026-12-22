@@ -18,6 +18,15 @@ remappings = [
   "@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/",
 ]
 
+[[profile.default.additional_compiler_profiles]]
+name = "ir"
+via_ir = true
+
+# This test harness needs one stack slot more than the legacy pipeline has.
+[[profile.default.compilation_restrictions]]
+paths = "test/utils/RowHarness.sol"
+via_ir = true
+
 [profile.default.fuzz]
 runs = 512
 
