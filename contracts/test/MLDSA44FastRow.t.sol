@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 import {Test} from "forge-std/Test.sol";
+import {RowHarness} from "./utils/RowHarness.sol";
 /// @dev encodeRow (UseHint and w1Encode) against FIPS 204, on every residue modulo q.
 abstract contract RowBase is Test {
     uint256 constant Q = 8380417;
@@ -20,7 +21,7 @@ abstract contract RowBase is Test {
         v = ((a | (b << 64)) >> (bit_ % 64)) & 63;
     } }
     function plain(uint256 a, uint256 b) internal {
-        address h = vm.deployCode("RowHarness.sol:RowHarness"); bytes memory none = new bytes(80);
+        address h = address(new RowHarness()); bytes memory none = new bytes(80);
         for (uint256 s = a; s < b; s += 256) {
             bytes memory o = row(h, s, (s >> 8) % 97, 0, none);
             for (uint256 i; i < 256; ++i) if (got(o, i) != w1((s + i) % Q, false)) revert("mismatch");
@@ -33,14 +34,14 @@ contract FastRowCTest is RowBase { function test_All() public { plain(4194304, 6
 contract FastRowDTest is RowBase { function test_All() public { plain(6291456, Q); } }
 contract FastRowHintsTest is RowBase {
     function test_HintBoundaries() public {
-        address h = vm.deployCode("RowHarness.sol:RowHarness"); bytes memory hs = new bytes(80); for (uint256 i; i < 80; ++i) hs[i] = bytes1(uint8(i * 3));
+        address h = address(new RowHarness()); bytes memory hs = new bytes(80); for (uint256 i; i < 80; ++i) hs[i] = bytes1(uint8(i * 3));
         for (uint256 a; a <= 88; ++a) for (uint256 off; off < 3; ++off) {
             uint256 s = (a * 95232 + Q - 120 + off) % Q; bytes memory o = row(h, s, a % 97, 80, hs);
             for (uint256 i; i < 256; ++i) assertEq(got(o, i), w1((s + i) % Q, i % 3 == 0 && i < 240));
         }
     }
     function test_HintOrder() public {
-        address h = vm.deployCode("RowHarness.sol:RowHarness"); bytes memory hs = new bytes(80);
+        address h = address(new RowHarness()); bytes memory hs = new bytes(80);
         uint8[2][4] memory c = [[5, 5], [6, 5], [0, 0], [255, 254]];
         for (uint256 i; i < 4; ++i) { hs[0] = bytes1(c[i][0]); hs[1] = bytes1(c[i][1]); bytes memory o = row(h, 0, 0, 2, hs); assertEq(uint256(bytes32(this.tail(o))), 81); }
         hs[0] = 0; hs[1] = 0xff; assertEq(uint256(bytes32(this.tail(row(h, 0, 0, 2, hs)))), 2);

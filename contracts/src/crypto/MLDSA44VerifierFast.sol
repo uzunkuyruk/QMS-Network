@@ -57,6 +57,8 @@ contract MLDSA44VerifierFast is IMLDSA44Verifier {
 
     /// @dev Ends the call. Memory is laid out by hand from address 0, so this never returns to
     ///      Solidity code. mode: 0 = expanded key at EK, 1 = public key at PK, 2 = expandKey.
+    ///      Halting here is the point: Solidity's free memory pointer has been overwritten.
+    // slither-disable-next-line incorrect-return
     function _run(uint256 mode, uint256 msgLen) private pure {
         assembly {
 function rounds6(k0, k1) {

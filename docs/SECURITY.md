@@ -128,6 +128,7 @@ none points at a bug:
 | `incorrect-equality` (medium) | `VaultEngine` | Each is an exact zero check (`debt == 0`, `amount == 0`) or a full-repay test (`repaid == debt`), where equality is the intent |
 | `uninitialized-local` (medium) | `_checkSignatures.prev`, `liquidate.lost` | Zero is the intended starting value |
 | `divide-before-multiply` (medium) | `Shake.hash` | A ceiling division to whole blocks, followed by allocation |
+| `incorrect-return` (high) | `MLDSA44VerifierFast._run` | Not deployed yet. The verifier lays out memory by hand and ends the call itself on purpose; marked on that one function only |
 | `unused-return` (medium) | `VaultEngine._price`, `HybridAuth.check` | `getPrice` already reverts on stale prices, so its timestamp is not needed; the third return of `tryRecover` is diagnostic data |
 
 Low findings, not enforced in CI:

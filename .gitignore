@@ -9,3 +9,4 @@ dist/
 .cache/
 services/reports/
 contracts/cache/
+__pycache__/
