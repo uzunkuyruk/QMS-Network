@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 import {Script, console2} from "forge-std/Script.sol";
-import {MLDSA44Verifier} from "../src/crypto/MLDSA44Verifier.sol";
+import {MLDSA44VerifierFast} from "../src/crypto/MLDSA44VerifierFast.sol";
 import {HybridOracle} from "../src/oracle/HybridOracle.sol";
 import {VaultEngine} from "../src/core/VaultEngine.sol";
 import {RiskGovernor} from "../src/governance/RiskGovernor.sol";
@@ -33,11 +33,11 @@ abstract contract QusdDeployer {
         address agent; // AI risk agent
         address guardian; // may pause minting
         address treasury; // receives stability fees
-        address verifier; // an already deployed MLDSA44Verifier to reuse, or zero for a new one
+        address verifier; // an already deployed MLDSA44VerifierFast to reuse, or zero for a new one
     }
 
     struct System {
-        MLDSA44Verifier verifier;
+        IMLDSA44Verifier verifier;
         HybridOracle oracle;
         VaultEngine engine;
         RiskGovernor governor;
@@ -51,8 +51,8 @@ abstract contract QusdDeployer {
 
     /// @param admin Temporary governor during setup: the account that sends these calls.
     function _deploy(Config memory c, address admin) internal returns (System memory s) {
-        s.verifier = c.verifier == address(0) ? new MLDSA44Verifier() : MLDSA44Verifier(c.verifier);
-        IMLDSA44Verifier v = IMLDSA44Verifier(address(s.verifier));
+        s.verifier = IMLDSA44Verifier(c.verifier == address(0) ? address(new MLDSA44VerifierFast()) : c.verifier);
+        IMLDSA44Verifier v = s.verifier;
         s.oracle = new HybridOracle(v, admin);
         s.engine = new VaultEngine(IPriceOracle(address(s.oracle)), admin, c.guardian, c.treasury);
         s.governor = new RiskGovernor(s.engine, v, c.agent, c.council, c.councilPk);
@@ -128,7 +128,7 @@ abstract contract QusdDeployer {
 
 /// @notice forge script script/Deploy.s.sol --rpc-url qms_testnet --broadcast --slow
 ///         Env: ORACLE_SIGNER, ORACLE_SIGNER_PK, COUNCIL, COUNCIL_PK, AGENT, GUARDIAN, TREASURY,
-///         optionally VERIFIER (reuse a deployed, stateless MLDSA44Verifier)
+///         optionally VERIFIER (reuse a deployed, stateless MLDSA44VerifierFast)
 contract Deploy is Script, QusdDeployer {
     function run() external returns (System memory s) {
         Config memory c = Config({

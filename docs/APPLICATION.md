@@ -150,7 +150,15 @@ Quality:
 
 ## Team
 
-[Names, roles, links (GitHub / X / LinkedIn), relevant experience]
+One person: [name or handle], founder and only developer of qUSD.
+
+- Responsible for all of it: the contracts, the services, the app and running the testnet deployment.
+- Built with AI coding tools. That is why the checks are public: the test suite, the published NIST
+  and Wycheproof vectors, static analysis in CI and the verified sources on QMS Scan.
+- What one person cannot provide is independence. The oracle and council keys are both mine today,
+  so independent oracle operators and an outside audit are the first things I want from the program.
+- Background: [one or two true sentences]
+- GitHub: https://github.com/uzunkuyruk · X: [link]
 
 ## Contact
 

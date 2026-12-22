@@ -121,7 +121,7 @@ FIPS 204) and 180 from Wycheproof. All pass. This is our own test run, not a NIS
 ## Status
 
 Testnet software, not audited. Do not use it with real value. The oracle currently has one signer
-and the council one key, both run by the team. [SECURITY.md](docs/SECURITY.md) lists the threat
+and the council one key, both run by the project's only developer. [SECURITY.md](docs/SECURITY.md) lists the threat
 model and known limitations.
 
 License: MIT

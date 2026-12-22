@@ -47,11 +47,12 @@ export class HybridKey {
    */
   async expandedKey(pub: PublicClient, verifier: Address, cacheDir = '.cache'): Promise<Hex> {
     if (this.ek) return this.ek;
-    const file = `${cacheDir}/ek-${keccak256(this.mldsaPublicKey).slice(2, 18)}.hex`;
+    // The expanded format belongs to the verifier, so the cache is per verifier and key.
+    const file = `${cacheDir}/ek-${verifier.slice(2, 10).toLowerCase()}-${keccak256(this.mldsaPublicKey).slice(2, 18)}.hex`;
     if (existsSync(file)) {
       this.ek = readFileSync(file, 'utf8').trim() as Hex;
     } else {
-      // ~12M gas of computation: pass an explicit gas cap, some RPCs default lower.
+      // ~6M gas of computation: pass an explicit gas cap, some RPCs default lower.
       const { data } = await pub.call({
         to: verifier,
         data: encodeFunctionData({ abi: MLDSA44VerifierAbi, functionName: 'expandKey', args: [this.mldsaPublicKeyHex] }),

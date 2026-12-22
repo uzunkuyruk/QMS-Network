@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import {console2} from "forge-std/Test.sol";
 import {HybridSigner} from "./utils/HybridSigner.sol";
 import {QusdDeployer} from "../script/Deploy.s.sol";
-import {MLDSA44Verifier} from "../src/crypto/MLDSA44Verifier.sol";
+import {MLDSA44VerifierFast} from "../src/crypto/MLDSA44VerifierFast.sol";
 import {HybridAuth} from "../src/crypto/HybridAuth.sol";
 import {HybridOracle} from "../src/oracle/HybridOracle.sol";
 import {VaultEngine} from "../src/core/VaultEngine.sol";
@@ -27,8 +27,8 @@ contract EndToEndTest is HybridSigner, QusdDeployer {
 
     function setUp() public {
         vm.warp(1_800_000_000);
-        // Identities need a verifier for expandKey; any instance gives the same bytes.
-        MLDSA44Verifier tmp = new MLDSA44Verifier();
+        // Identities need a verifier for expandKey; any MLDSA44VerifierFast gives the same bytes.
+        MLDSA44VerifierFast tmp = new MLDSA44VerifierFast();
         signer = _identity(IMLDSA44Verifier(address(tmp)), "oracle-signer");
         council = _identity(IMLDSA44Verifier(address(tmp)), "council");
         sys = _deploy(

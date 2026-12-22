@@ -12,7 +12,7 @@
 #   GUARDIAN              address allowed to pause new borrowing
 #   TREASURY              address that receives the surplus
 # Optional: RPC_URL (default https://rpc.testnet.qms.finance), VERIFIER (reuse a deployed,
-#           stateless MLDSA44Verifier instead of deploying a new one)
+#           stateless MLDSA44VerifierFast instead of deploying a new one)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -47,7 +47,8 @@ run = json.load(open(f"{root}/contracts/broadcast/Deploy.s.sol/19480/run-latest.
 out = {"chainId": 19480, "network": "QMS Testnet", "explorerApi": "https://testnet.qmsscan.io/api"}
 # Two TestToken instances (wrapped BTC, then the PSM's stablecoin) and the market pool get
 # clearer names in the address book.
-alias = {"ConstantProductPool": ["Market"], "TestToken": ["TestWBTC", "TestUSDC"]}
+alias = {"MLDSA44VerifierFast": ["MLDSA44Verifier"], "ConstantProductPool": ["Market"],
+         "TestToken": ["TestWBTC", "TestUSDC"]}
 for t in run["transactions"]:
     if t["transactionType"] == "CREATE":
         names = alias.get(t["contractName"])
