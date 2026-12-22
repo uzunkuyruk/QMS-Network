@@ -80,6 +80,12 @@ would cost more gas.
   independent TypeScript implementation) across many messages. They include accepting cases and
   rejected ones (`test_AllVectors`).
 - **Fuzzing.** Random bit flips anywhere in the signature or the expanded key are rejected.
+- **The deployed verifier.** `MLDSA44VerifierFast` trades simplicity for gas, so it has its own
+  checks. It passes the same 225 message-and-context vectors, in the test suite and through
+  read-only calls to the deployed contract. It agrees with the plain verifier under fuzzing. Its
+  rounding step is compared with FIPS 204 on every residue modulo q, and `check_bounds.py` bounds
+  every lazily reduced value. Five planted bugs were each caught. It is more complex than the plain
+  verifier and has not been audited.
 - **Primitives.** Keccak-f[1600] is checked against the EVM's own `KECCAK256` opcode with fuzzed
   inputs. SHAKE128 and SHAKE256 are checked against `@noble/hashes` at the edges of the block
   size.
@@ -128,7 +134,7 @@ none points at a bug:
 | `incorrect-equality` (medium) | `VaultEngine` | Each is an exact zero check (`debt == 0`, `amount == 0`) or a full-repay test (`repaid == debt`), where equality is the intent |
 | `uninitialized-local` (medium) | `_checkSignatures.prev`, `liquidate.lost` | Zero is the intended starting value |
 | `divide-before-multiply` (medium) | `Shake.hash` | A ceiling division to whole blocks, followed by allocation |
-| `incorrect-return` (high) | `MLDSA44VerifierFast._run` | Not deployed yet. The verifier lays out memory by hand and ends the call itself on purpose; marked on that one function only |
+| `incorrect-return` (high) | `MLDSA44VerifierFast._run` | The verifier lays out memory by hand and ends the call itself on purpose; marked on that one function only |
 | `unused-return` (medium) | `VaultEngine._price`, `HybridAuth.check` | `getPrice` already reverts on stale prices, so its timestamp is not needed; the third return of `tryRecover` is diagnostic data |
 
 Low findings, not enforced in CI:
@@ -155,13 +161,12 @@ Low findings, not enforced in CI:
    and BTC/USD, and `tUSDC` stands in for a bridged stablecoin in the PSM. They exist so the full
    flow can be shown. A real PSM inherits the risk of its stable asset, which is why it has a
    governed ceiling.
-5. **Gas and the transaction gas cap.** Verification costs about 4.4M gas (4.71M for a real
-   oracle update on QMS Testnet), registering a key about 12M, and deploying `RiskGovernor` about
-   15M. QMS Testnet has a 36M block gas limit, and as an Osaka chain it caps each transaction at
-   2^24 = 16.78M gas (EIP-7825). Everything fits, but `RiskGovernor`'s deployment has little room
-   left. A t-of-n oracle batch with t ≥ 4 would exceed the cap in one transaction. Larger signer
-   sets need cheaper verification first. The Keccak permutation (about 105k gas each) dominates. A Keccak precompile, or the
-   SHAKE precompile QMS may offer for its own ML-DSA finality, would cut the cost several times.
+5. **Gas and the transaction gas cap.** Verification costs about 1.31M gas (1.68M for a real
+   oracle update on QMS Testnet) and registering a key about 6.2M. QMS Testnet has a 36M block gas
+   limit, and as an Osaka chain it caps each transaction at 2^24 = 16.78M gas (EIP-7825). Five
+   oracle signers in one batch take under 10M gas (`test_FiveSignersFitInOneTransaction`). Each
+   signer adds about 19 KB of calldata, so the 128 KB transaction limit common in Ethereum clients
+   would stop a batch at six. A SHAKE precompile would cut the gas further.
 6. **Price sources.** Four public exchange APIs, read by one process. A real deployment would add
    independent operators, each with its own sources.
 7. **Liquidation market.** Liquidations pay a fixed bonus; there is no auction. On a thin testnet

@@ -33,7 +33,7 @@ export ORACLE_SIGNER COUNCIL AGENT GUARDIAN TREASURY ORACLE_SIGNER_PK COUNCIL_PK
 
 cd "$ROOT/contracts"
 # QMS (Osaka) caps a transaction at 2^24 gas (EIP-7825). The largest deployment transaction
-# uses about 15M, so the usual 30% estimate margin would exceed the cap: use 10%. That margin can
+# uses about 9M. The 10% margin (instead of Forge's usual 30%) stays well inside the cap, but it can
 # be too small for configuration calls whose estimate nets out storage refunds, so if Forge stops
 # early the step below replays the remaining calls, in order, with a wider margin.
 forge script script/Deploy.s.sol --rpc-url "$RPC" --private-key "$DEPLOYER_KEY" --broadcast --slow \

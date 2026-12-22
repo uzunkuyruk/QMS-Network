@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {HybridSigner} from "./utils/HybridSigner.sol";
 import {MockERC20, MockOracle} from "./utils/Mocks.sol";
-import {MLDSA44Verifier} from "../src/crypto/MLDSA44Verifier.sol";
+import {MLDSA44VerifierFast} from "../src/crypto/MLDSA44VerifierFast.sol";
 import {HybridAuth} from "../src/crypto/HybridAuth.sol";
 import {VaultEngine} from "../src/core/VaultEngine.sol";
 import {RiskGovernor} from "../src/governance/RiskGovernor.sol";
@@ -15,7 +15,7 @@ contract RiskGovernorTest is HybridSigner {
     bytes constant CTX = "qUSD/governance/v1";
     uint256 constant FEE_2PCT = 1_000_000_000_627_937_192_491_029_810;
 
-    MLDSA44Verifier verifier;
+    MLDSA44VerifierFast verifier;
     VaultEngine engine;
     RiskGovernor gov;
     MockERC20 weth;
@@ -25,7 +25,7 @@ contract RiskGovernorTest is HybridSigner {
 
     function setUp() public {
         vm.warp(1_800_000_000);
-        verifier = new MLDSA44Verifier();
+        verifier = new MLDSA44VerifierFast();
         MockOracle oracle = new MockOracle();
         oracle.set(ETH, 3_000e18);
         weth = new MockERC20("WETH", 18);

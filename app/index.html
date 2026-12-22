@@ -248,7 +248,7 @@
           <i class="arrow" aria-hidden="true"></i>
           <div class="node"><span class="mono-label">Signer</span><b>Hybrid signature</b><small>ECDSA + ML-DSA-44 over one EIP-712 digest</small></div>
           <i class="arrow" aria-hidden="true"></i>
-          <div class="node hot"><span class="mono-label">On-chain</span><b>HybridOracle</b><small>verifies both, ~4.7M gas; freezes moves above 10%</small></div>
+          <div class="node hot"><span class="mono-label">On-chain</span><b>HybridOracle</b><small>verifies both, ~1.7M gas; freezes moves above 10%</small></div>
           <i class="arrow" aria-hidden="true"></i>
           <div class="node"><span class="mono-label">Consumer</span><b>VaultEngine</b><small>fresh price or revert, max age 1 hour</small></div>
         </div>
@@ -310,8 +310,8 @@
         </div>
         <div class="cards">
           <div class="card"><span class="mono-label">Hybrid</span><b>Both or nothing</b><p>A signature passes only when ECDSA and ML-DSA-44 both verify. A future quantum computer that breaks ECDSA still cannot forge a price.</p></div>
-          <div class="card"><span class="mono-label">Keys</span><b>Hashed on-chain</b><p>Contracts store keccak256 of each expanded 15 KB ML-DSA key. Every signature carries the key, and the contract checks it against that hash.</p></div>
-          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>115 tests. The signature verifier passes 135 published NIST vectors and 180 from Wycheproof, plus fuzzing. Stateful invariants check that the accounting holds, that redemptions never harm vault owners and that savings never create bad debt. Slither runs in CI. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
+          <div class="card"><span class="mono-label">Keys</span><b>Hashed on-chain</b><p>Contracts store keccak256 of each expanded 16 KB ML-DSA key. Every signature carries the key, and the contract checks it against that hash.</p></div>
+          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>127 tests. The signature verifier passes 135 published NIST vectors and 180 from Wycheproof, plus fuzzing. Stateful invariants check that the accounting holds, that redemptions never harm vault owners and that savings never create bad debt. Slither runs in CI. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
           <div class="card"><span class="mono-label">Status</span><b>Testnet, not audited</b><p>Research software running on QMS Testnet. The threat model and known limitations are in <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">SECURITY.md ↗</a>.</p></div>
         </div>
       </section>

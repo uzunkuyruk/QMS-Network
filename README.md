@@ -48,22 +48,23 @@ QMS Testnet, chain ID 19480. All sources are verified on QMS Scan.
 
 | Contract | Address |
 |---|---|
-| qUSD | [`0x6c65D46b8D990f0B643FE30Bd9d20aF256dFcE65`](https://testnet.qmsscan.io/address/0x6c65D46b8D990f0B643FE30Bd9d20aF256dFcE65) |
-| VaultEngine | [`0x86d45858c46df6708d861dd01937475e0ce2f99f`](https://testnet.qmsscan.io/address/0x86d45858c46df6708d861dd01937475e0ce2f99f) |
-| HybridOracle | [`0xf7df65dc016dbac5da0839389033fdf582225f34`](https://testnet.qmsscan.io/address/0xf7df65dc016dbac5da0839389033fdf582225f34) |
-| RiskGovernor | [`0x3e72bd6def7e1ad7e29cd0034eb201c45b2bdbaf`](https://testnet.qmsscan.io/address/0x3e72bd6def7e1ad7e29cd0034eb201c45b2bdbaf) |
-| MLDSA44Verifier | [`0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4`](https://testnet.qmsscan.io/address/0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4) |
-| SavingsQUSD (sqUSD) | [`0xfdd97a2ee0ac4470d3ef71fc8e94d8beab243136`](https://testnet.qmsscan.io/address/0xfdd97a2ee0ac4470d3ef71fc8e94d8beab243136) |
-| StabilityPool | [`0x95abbd59674ff5712cbb1f4711d5026b220c8f7d`](https://testnet.qmsscan.io/address/0x95abbd59674ff5712cbb1f4711d5026b220c8f7d) |
-| Market (qUSD/tWETH) | [`0xc3a1c747dd2f088f7519de5890579fa58c362156`](https://testnet.qmsscan.io/address/0xc3a1c747dd2f088f7519de5890579fa58c362156) |
-| TestWETH (tWETH) | [`0xb757109579b2ec5b3eb21b7a1a1ec343d8ed9929`](https://testnet.qmsscan.io/address/0xb757109579b2ec5b3eb21b7a1a1ec343d8ed9929) |
-| TestWBTC (tWBTC) | [`0x84110177476e659e9fe56f2fe28a9ebb647c62f0`](https://testnet.qmsscan.io/address/0x84110177476e659e9fe56f2fe28a9ebb647c62f0) |
-| TestUSDC (tUSDC) | [`0x65e878e4de0ea58adf1efedc489fd1cc9eae34ff`](https://testnet.qmsscan.io/address/0x65e878e4de0ea58adf1efedc489fd1cc9eae34ff) |
+| qUSD | [`0x7A40428a3c8332275900C3Bcbc3FCD80981AC9ba`](https://testnet.qmsscan.io/address/0x7A40428a3c8332275900C3Bcbc3FCD80981AC9ba) |
+| VaultEngine | [`0xb8d544cf5a6b8a17f105050b6c49498bbe86490d`](https://testnet.qmsscan.io/address/0xb8d544cf5a6b8a17f105050b6c49498bbe86490d) |
+| HybridOracle | [`0x6daa700c2857f61fdeaef6f46da21641214005cd`](https://testnet.qmsscan.io/address/0x6daa700c2857f61fdeaef6f46da21641214005cd) |
+| RiskGovernor | [`0xa321706d2441653536767f506a24cbb59d4cb16a`](https://testnet.qmsscan.io/address/0xa321706d2441653536767f506a24cbb59d4cb16a) |
+| MLDSA44VerifierFast | [`0x91a5da23cf822d220a9e87c9d079e3854d3e901a`](https://testnet.qmsscan.io/address/0x91a5da23cf822d220a9e87c9d079e3854d3e901a) |
+| SavingsQUSD (sqUSD) | [`0xb36e8239b9851f8c46964d11c03020647f7e53c8`](https://testnet.qmsscan.io/address/0xb36e8239b9851f8c46964d11c03020647f7e53c8) |
+| StabilityPool | [`0x25a2518a69e06b5f814ef9c9c5cce35558e091ce`](https://testnet.qmsscan.io/address/0x25a2518a69e06b5f814ef9c9c5cce35558e091ce) |
+| Market (qUSD/tWETH) | [`0x77a9cec0d19b577b777f2483a59f580c72147e5d`](https://testnet.qmsscan.io/address/0x77a9cec0d19b577b777f2483a59f580c72147e5d) |
+| TestWETH (tWETH) | [`0xb6754d17fcb9c2b728f9bb203f0c5430318272b4`](https://testnet.qmsscan.io/address/0xb6754d17fcb9c2b728f9bb203f0c5430318272b4) |
+| TestWBTC (tWBTC) | [`0xee2f88f30e20f581be53bb61370b48af42eccd54`](https://testnet.qmsscan.io/address/0xee2f88f30e20f581be53bb61370b48af42eccd54) |
+| TestUSDC (tUSDC) | [`0xbd50a8eef6c8ec007219241cc45163f7d10213cc`](https://testnet.qmsscan.io/address/0xbd50a8eef6c8ec007219241cc45163f7d10213cc) |
 
 Example transactions:
 
-- [Hybrid-signed price update](https://testnet.qmsscan.io/tx/0xf48e7ce13fa96adc55ed0b0a87d423d00462c07af54a5781b330c07d7cf65545)
-- First parameter change, minimum ratio 150% to 160%:
+- [Hybrid-signed price update](https://testnet.qmsscan.io/tx/0xa72196d82d87e4999320be553fe48085c122995d1cea3f3f11d1916c9e480742)
+- First parameter change, minimum ratio 150% to 160% (on the previous deployment, before the
+  cheaper verifier):
   [proposed](https://testnet.qmsscan.io/tx/0x0580d5729587c2fc86f53dc1408e9938e1029cc775bf4cb0eb44af11f1e6beb1),
   [approved](https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09),
   [executed](https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009)
@@ -102,8 +103,8 @@ npm run dev                         # http://localhost:5173/?net=local
 Run the tests:
 
 ```bash
-(cd contracts && forge test)        # 115 tests: unit, fuzz, invariant, end-to-end
-(cd services && npm test)           # 14 tests
+(cd contracts && forge test)        # 127 tests: unit, fuzz, invariant, end-to-end
+(cd services && npm test)           # 18 tests, 4 of them against scripts/devnet.sh
 ```
 
 The ML-DSA-44 verifier is also checked against the published test vectors: 135 from NIST (ACVP,
@@ -113,9 +114,9 @@ FIPS 204) and 180 from Wycheproof. All pass. This is our own test run, not a NIS
 
 | Operation | Gas |
 |---|---|
-| ML-DSA-44 verification (expanded key) | 4.36M |
-| Price update, 1 signer | ~4.7M |
-| Council approval | ~4.7M |
+| ML-DSA-44 verification (expanded key) | 1.31M |
+| Price update, 1 signer | 1.68M |
+| Council approval | ~1.7M |
 | Redemption | ~122K |
 
 ## Status

@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {console2} from "forge-std/Test.sol";
 import {HybridSigner} from "./utils/HybridSigner.sol";
-import {MLDSA44Verifier} from "../src/crypto/MLDSA44Verifier.sol";
+import {MLDSA44VerifierFast} from "../src/crypto/MLDSA44VerifierFast.sol";
 import {HybridAuth} from "../src/crypto/HybridAuth.sol";
 import {HybridOracle} from "../src/oracle/HybridOracle.sol";
 import {IMLDSA44Verifier} from "../src/interfaces/IMLDSA44Verifier.sol";
@@ -13,7 +13,7 @@ contract HybridOracleTest is HybridSigner {
     bytes32 constant BTC = keccak256("BTC/USD");
     bytes constant CTX = "qUSD/oracle/v1";
 
-    MLDSA44Verifier verifier;
+    MLDSA44VerifierFast verifier;
     HybridOracle oracle;
     Identity alice;
     Identity bob;
@@ -22,7 +22,7 @@ contract HybridOracleTest is HybridSigner {
 
     function setUp() public {
         vm.warp(1_800_000_000);
-        verifier = new MLDSA44Verifier();
+        verifier = new MLDSA44VerifierFast();
         oracle = new HybridOracle(IMLDSA44Verifier(address(verifier)), address(this));
         alice = _identity(verifier, "alice");
         bob = _identity(verifier, "bob");
@@ -93,6 +93,29 @@ contract HybridOracleTest is HybridSigner {
         uint256 g = gasleft();
         oracle.submit(b, ids, sigs);
         console2.log("HybridOracle.submit gas (1 signer, 1 feed):", g - gasleft());
+    }
+
+    /// @dev Five signers in one transaction: under the 2^24 gas cap (EIP-7825) with calldata
+    ///      priced at 16 gas a byte, and under the 128 KB transaction size limit of most clients.
+    function test_FiveSignersFitInOneTransaction() public {
+        Identity[5] memory who = [alice, bob, _identity(verifier, "c"), _identity(verifier, "d"), _identity(verifier, "e")];
+        for (uint256 i = 2; i < 5; ++i) oracle.addSigner(who[i].ecdsa, who[i].pk);
+        oracle.setThreshold(5);
+        HybridOracle.Batch memory b = _batch(ETH, 3_000e18);
+        uint256[] memory ids = new uint256[](5);
+        HybridAuth.Sig[] memory sigs = new HybridAuth.Sig[](5);
+        for (uint256 i; i < 5; ++i) {
+            ids[i] = i;
+            sigs[i] = _sign(who[i], oracle.batchDigest(b), CTX);
+        }
+        bytes memory data = abi.encodeCall(oracle.submit, (b, ids, sigs));
+        uint256 g = gasleft();
+        (bool ok,) = address(oracle).call(data);
+        g = g - gasleft() + 21_000 + 16 * data.length;
+        assertTrue(ok);
+        console2.log("5 signers: gas with calldata, calldata bytes:", g, data.length);
+        assertLt(g, 1 << 24);
+        assertLt(data.length, 128 * 1024 - 1024);
     }
 
     // ------------------------------------------------------------------ signatures

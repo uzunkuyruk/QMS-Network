@@ -20,11 +20,12 @@ council approves, and on-chain policy bounds.
 **Stage:** Live on QMS Testnet, with every contract's source verified on QMS Scan:
 - the hybrid oracle publishes ETH/USD and BTC/USD in one batch, signed with ECDSA and ML-DSA-44,
   and each batch is verified on-chain (first batch:
-  https://testnet.qmsscan.io/tx/0xf48e7ce13fa96adc55ed0b0a87d423d00462c07af54a5781b330c07d7cf65545);
+  https://testnet.qmsscan.io/tx/0xa72196d82d87e4999320be553fe48085c122995d1cea3f3f11d1916c9e480742);
 - ETH and BTC vaults are open; the market pool, savings, the stability pool, the PSM and a
   redemption have all been used on-chain;
-- the AI agent's first proposal (minimum ratio 150% → 160%) is on-chain with its report hash, and
-  the council approved it with a hybrid signature
+- the AI agent's first proposal (minimum ratio 150% → 160%) went through the whole governance cycle
+  on our previous deployment, before the cheaper verifier: it is on-chain with its report hash, the
+  council approved it with a hybrid signature
   (https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09),
   and after the 1-hour timelock it was executed
   (https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009);
@@ -32,17 +33,17 @@ council approves, and on-chain policy bounds.
 
 | Contract | Address |
 |---|---|
-| qUSD | [`0x6c65D46b8D990f0B643FE30Bd9d20aF256dFcE65`](https://testnet.qmsscan.io/address/0x6c65D46b8D990f0B643FE30Bd9d20aF256dFcE65) |
-| VaultEngine | [`0x86d45858c46df6708d861dd01937475e0ce2f99f`](https://testnet.qmsscan.io/address/0x86d45858c46df6708d861dd01937475e0ce2f99f) |
-| HybridOracle | [`0xf7df65dc016dbac5da0839389033fdf582225f34`](https://testnet.qmsscan.io/address/0xf7df65dc016dbac5da0839389033fdf582225f34) |
-| RiskGovernor | [`0x3e72bd6def7e1ad7e29cd0034eb201c45b2bdbaf`](https://testnet.qmsscan.io/address/0x3e72bd6def7e1ad7e29cd0034eb201c45b2bdbaf) |
-| MLDSA44Verifier | [`0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4`](https://testnet.qmsscan.io/address/0x33cAbE2A0A9E8663dd6259D472Dc89Bc55120bE4) |
-| SavingsQUSD (sqUSD) | [`0xfdd97a2ee0ac4470d3ef71fc8e94d8beab243136`](https://testnet.qmsscan.io/address/0xfdd97a2ee0ac4470d3ef71fc8e94d8beab243136) |
-| StabilityPool | [`0x95abbd59674ff5712cbb1f4711d5026b220c8f7d`](https://testnet.qmsscan.io/address/0x95abbd59674ff5712cbb1f4711d5026b220c8f7d) |
-| Market (qUSD/tWETH) | [`0xc3a1c747dd2f088f7519de5890579fa58c362156`](https://testnet.qmsscan.io/address/0xc3a1c747dd2f088f7519de5890579fa58c362156) |
-| TestWETH | [`0xb757109579b2ec5b3eb21b7a1a1ec343d8ed9929`](https://testnet.qmsscan.io/address/0xb757109579b2ec5b3eb21b7a1a1ec343d8ed9929) |
-| TestWBTC | [`0x84110177476e659e9fe56f2fe28a9ebb647c62f0`](https://testnet.qmsscan.io/address/0x84110177476e659e9fe56f2fe28a9ebb647c62f0) |
-| TestUSDC | [`0x65e878e4de0ea58adf1efedc489fd1cc9eae34ff`](https://testnet.qmsscan.io/address/0x65e878e4de0ea58adf1efedc489fd1cc9eae34ff) |
+| qUSD | [`0x7A40428a3c8332275900C3Bcbc3FCD80981AC9ba`](https://testnet.qmsscan.io/address/0x7A40428a3c8332275900C3Bcbc3FCD80981AC9ba) |
+| VaultEngine | [`0xb8d544cf5a6b8a17f105050b6c49498bbe86490d`](https://testnet.qmsscan.io/address/0xb8d544cf5a6b8a17f105050b6c49498bbe86490d) |
+| HybridOracle | [`0x6daa700c2857f61fdeaef6f46da21641214005cd`](https://testnet.qmsscan.io/address/0x6daa700c2857f61fdeaef6f46da21641214005cd) |
+| RiskGovernor | [`0xa321706d2441653536767f506a24cbb59d4cb16a`](https://testnet.qmsscan.io/address/0xa321706d2441653536767f506a24cbb59d4cb16a) |
+| MLDSA44VerifierFast | [`0x91a5da23cf822d220a9e87c9d079e3854d3e901a`](https://testnet.qmsscan.io/address/0x91a5da23cf822d220a9e87c9d079e3854d3e901a) |
+| SavingsQUSD (sqUSD) | [`0xb36e8239b9851f8c46964d11c03020647f7e53c8`](https://testnet.qmsscan.io/address/0xb36e8239b9851f8c46964d11c03020647f7e53c8) |
+| StabilityPool | [`0x25a2518a69e06b5f814ef9c9c5cce35558e091ce`](https://testnet.qmsscan.io/address/0x25a2518a69e06b5f814ef9c9c5cce35558e091ce) |
+| Market (qUSD/tWETH) | [`0x77a9cec0d19b577b777f2483a59f580c72147e5d`](https://testnet.qmsscan.io/address/0x77a9cec0d19b577b777f2483a59f580c72147e5d) |
+| TestWETH | [`0xb6754d17fcb9c2b728f9bb203f0c5430318272b4`](https://testnet.qmsscan.io/address/0xb6754d17fcb9c2b728f9bb203f0c5430318272b4) |
+| TestWBTC | [`0xee2f88f30e20f581be53bb61370b48af42eccd54`](https://testnet.qmsscan.io/address/0xee2f88f30e20f581be53bb61370b48af42eccd54) |
+| TestUSDC | [`0xbd50a8eef6c8ec007219241cc45163f7d10213cc`](https://testnet.qmsscan.io/address/0xbd50a8eef6c8ec007219241cc45163f7d10213cc) |
 
 
 ## The problem
@@ -66,8 +67,8 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
 1. **ML-DSA-44 verification in Solidity** (FIPS 204, pure mode with context strings). It
    includes SHAKE128/256 and Keccak-f[1600] in Yul, the NTT and all the encoding checks, and is
    tested with fuzzing and against the published ML-DSA-44 vectors: 135 from NIST ACVP and 180 from
-   Wycheproof, all passing. An expanded-key mode reduces
-   a verification from 15.5M to 4.36M gas.
+   Wycheproof, all passing. A verification against an expanded key costs
+   1.31M gas, down from 4.36M in our first version.
 2. **HybridOracle.** Price batches need both an ECDSA and an ML-DSA-44 signature from a threshold
    of registered signers. It has replay and staleness protection and a circuit breaker that
    freezes a feed on moves above 10% until a later batch confirms them. It fails closed.
@@ -106,7 +107,7 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
      browser.
 
 Quality:
-- 115 Foundry tests (unit, fuzz, invariant, end-to-end) and 14 service tests, including the whole
+- 127 Foundry tests (unit, fuzz, invariant, end-to-end) and 18 service tests, including the whole
   stack on a devnet.
 - Two invariant suites drive thousands of random action sequences. They check solvency, that no
   unsafe position can be opened, that only unsafe vaults are liquidated, that nothing adds risk
@@ -128,10 +129,9 @@ Quality:
 ## What we want from the program
 
 1. **Technical:**
-   - whether the 2^24 per-transaction gas cap (EIP-7825) will stay, since a t-of-n oracle batch
-     with t ≥ 4 does not fit under it today;
-   - whether a SHAKE or ML-DSA precompile is planned (it would cut our verification cost several
-     times);
+   - whether the 2^24 per-transaction gas cap (EIP-7825) will stay, since it bounds the size
+     of an oracle signer set (five signers in one batch take under 10M gas);
+   - whether a SHAKE or ML-DSA precompile is planned (it would cut our verification cost further);
    - guidance on reading QMS finality from contracts.
 2. **Ecosystem:**
    - introductions to Cohort I's lending, payments and wallet teams, as qUSD integrations;
@@ -143,7 +143,7 @@ Quality:
 | When | Milestone |
 |---|---|
 | Done | Live on QMS Testnet with verified sources: hybrid oracle (ETH, BTC), two collaterals, redemption, PSM, savings, stability pool, market pool, global shutdown, an AI proposal approved by hybrid signature, public app |
-| Month 1 | 3-of-5 independent oracle signers; agent proposals published daily; Keccak/SHAKE gas optimization; first outside users through Cohort I teams |
+| Month 1 | 3-of-5 independent oracle signers; agent proposals published daily; first outside users through Cohort I teams |
 | Month 2 | The QMS token as collateral; a bridged stablecoin in the PSM; Dutch-auction liquidations; peg data dashboards |
 | Month 3 | Hybrid-signed ERC-4337 account that holds and repays qUSD; integrations with Cohort I teams |
 | Pre-mainnet | External audit, HSM-backed signers, bug bounty |

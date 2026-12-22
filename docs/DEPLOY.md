@@ -68,7 +68,7 @@ What the deployment does, in order:
    engine (which deploys qUSD), the test tokens tWETH, tWBTC and tUSDC, `SavingsQUSD`,
    `StabilityPool` and the qUSD/tWETH `ConstantProductPool`.
 2. Registers the oracle signer. The contract expands the ML-DSA key on-chain and stores its hash
-   (about 12M gas).
+   (about 6.2M gas).
 3. Configures the ETH/USD and BTC/USD feeds: 1 h maximum age, 10% freeze band, 5 min confirmation.
 4. Adds tWETH and tWBTC: 150% minimum ratio, 130% liquidation ratio, 10% bonus, 0.5% redemption
    fee, a 1M qUSD ceiling, 100 qUSD minimum debt and a 2% APR stability fee. Connects savings at
@@ -79,8 +79,8 @@ What the deployment does, in order:
    (`test_DeployerKeepsNoPower`).
 
 QMS Testnet has a 36M block gas limit and caps each transaction at 2^24 = 16.78M gas
-(EIP-7825). Deploying `RiskGovernor` uses about 15M, so the script runs Forge with a 10% gas
-margin instead of the default 30%. That margin can be too small for the last hand-over calls,
+(EIP-7825). The largest deployment, `RiskGovernor`, uses about 9M. The script runs Forge
+with a 10% gas margin instead of the default 30%. That margin can be too small for the last hand-over calls,
 because Forge subtracts their gas refunds from its estimate. The script therefore replays, in
 order, every call that has no successful receipt, with twice the node's estimate (at most 16M).
 Only then does it finish the hand-over. It checks that every contract has code, that the
@@ -149,8 +149,8 @@ on, add two repository secrets under **Settings → Secrets and variables → Ac
 | `ORACLE_MLDSA_SEED` | the oracle signer's ML-DSA-44 seed |
 
 Until both exist, the workflow prints a notice and does nothing. Start the first run by hand from
-the Actions tab (**oracle → Run workflow**). A batch with both feeds costs about 4.7M gas, about
-0.0005 QMS at 0.1 gwei. At one batch every 10 minutes, one QMS lasts about two weeks.
+the Actions tab (**oracle → Run workflow**). A batch with both feeds costs about 1.7M gas, about
+0.0002 QMS at 0.1 gwei. At one batch every 10 minutes, one QMS lasts more than a month.
 
 On your own machine, the same one-shot mode works from cron:
 
