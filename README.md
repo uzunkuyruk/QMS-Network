@@ -125,4 +125,5 @@ Testnet software, not audited. Do not use it with real value. The oracle current
 and the council one key, both run by the project's only developer. [SECURITY.md](docs/SECURITY.md) lists the threat
 model and known limitations.
 
-License: MIT
+License: [MIT](LICENSE). The test vectors in `contracts/test/vectors` keep their own terms: Wycheproof is
+Apache-2.0, and the ACVP files are published by NIST.
