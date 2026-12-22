@@ -3,7 +3,7 @@
 # qUSD: a post-quantum secured stablecoin on QMS
 
 [![ci](https://github.com/uzunkuyruk/QMS-Network/actions/workflows/ci.yml/badge.svg)](https://github.com/uzunkuyruk/QMS-Network/actions/workflows/ci.yml)
-**[Live app](https://uzunkuyruk.github.io/QMS-Network/)** · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Run it](docs/DEPLOY.md)
+**[Live app](https://qms-network-eight.vercel.app/)** · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Run it](docs/DEPLOY.md)
 
 qUSD is an over-collateralized USD stablecoin for the [QMS Network](https://qms.finance). Its
 trust-critical paths use the same hybrid cryptography QMS uses for finality: **ECDSA and
@@ -17,7 +17,7 @@ that backs liquidations, and a **global shutdown** that settles every qUSD pro r
 
 ## Live on QMS Testnet
 
-**App: https://uzunkuyruk.github.io/QMS-Network/**
+**App: https://qms-network-eight.vercel.app/** (mirror: https://uzunkuyruk.github.io/QMS-Network/)
 
 Deployed on QMS Testnet (chain id 19480) from block 185761. Every contract's source is verified on
 QMS Scan. The first hybrid-signed batch, ETH/USD and BTC/USD in one transaction, is
