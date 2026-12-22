@@ -23,12 +23,11 @@ council approves, and on-chain policy bounds.
   https://testnet.qmsscan.io/tx/0xa72196d82d87e4999320be553fe48085c122995d1cea3f3f11d1916c9e480742);
 - ETH and BTC vaults are open; the market pool, savings, the stability pool, the PSM and a
   redemption have all been used on-chain;
-- the AI agent's first proposal (minimum ratio 150% → 160%) went through the whole governance cycle
-  on our previous deployment, before the cheaper verifier: it is on-chain with its report hash, the
-  council approved it with a hybrid signature
-  (https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09),
+- the AI agent's first proposal (tWETH minimum ratio 150% → 160%) went through the whole governance
+  cycle: it is on-chain with its report hash, the council approved it with a hybrid signature
+  (https://testnet.qmsscan.io/tx/0xdb5dc97bde89b2dd3dbdbc129ac5f1b608f0a64fec3bde37a0df5e7f43ff6d76),
   and after the 1-hour timelock it was executed
-  (https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009);
+  (https://testnet.qmsscan.io/tx/0xefef13484f560ed98028092bfbd65efe6879caae1b708f0961dc69c970f4a704);
 - governance belongs to `RiskGovernor`, and the deployer has no powers left.
 
 | Contract | Address |

@@ -15,8 +15,8 @@ post-quantum standard), and the contracts verify both on-chain.
 ## How it works
 
 1. **Deposit.** Lock test ETH or BTC in a vault.
-2. **Borrow.** Mint qUSD against it. A vault must hold at least 160% collateral to borrow, and can
-   be liquidated below 130%.
+2. **Borrow.** Mint qUSD against it. To borrow, a vault must hold at least 160% collateral in ETH or
+   150% in BTC. It can be liquidated below 130%.
 3. **Use it.** Save it, swap it, or repay the debt and take the collateral back.
 
 **Prices** come from Coinbase, Kraken, Bitstamp and Gemini. An update is published only when at
@@ -63,11 +63,10 @@ QMS Testnet, chain ID 19480. All sources are verified on QMS Scan.
 Example transactions:
 
 - [Hybrid-signed price update](https://testnet.qmsscan.io/tx/0xa72196d82d87e4999320be553fe48085c122995d1cea3f3f11d1916c9e480742)
-- First parameter change, minimum ratio 150% to 160% (on the previous deployment, before the
-  cheaper verifier):
-  [proposed](https://testnet.qmsscan.io/tx/0x0580d5729587c2fc86f53dc1408e9938e1029cc775bf4cb0eb44af11f1e6beb1),
-  [approved](https://testnet.qmsscan.io/tx/0xc532109b8923fac2fb6fc12d641fb4c8d0e57182e45aeed9aebb44a4b7de6d09),
-  [executed](https://testnet.qmsscan.io/tx/0x9fa8252e7c419364fbc43a1483baf3c42405e17d24af95534ff70e95c6ff1009)
+- First parameter change, tWETH minimum ratio 150% to 160%:
+  [proposed](https://testnet.qmsscan.io/tx/0x97e0049f493d1142010a9cef29997f4d26384a646c81982e32e44714161455e6),
+  [approved](https://testnet.qmsscan.io/tx/0xdb5dc97bde89b2dd3dbdbc129ac5f1b608f0a64fec3bde37a0df5e7f43ff6d76),
+  [executed](https://testnet.qmsscan.io/tx/0xefef13484f560ed98028092bfbd65efe6879caae1b708f0961dc69c970f4a704)
 
 ## Repository
 
