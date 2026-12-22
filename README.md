@@ -102,9 +102,12 @@ npm run dev                         # http://localhost:5173/?net=local
 Run the tests:
 
 ```bash
-(cd contracts && forge test)        # 113 tests: unit, fuzz, invariant, end-to-end
+(cd contracts && forge test)        # 115 tests: unit, fuzz, invariant, end-to-end
 (cd services && npm test)           # 14 tests
 ```
+
+The ML-DSA-44 verifier is also checked against the published test vectors: 135 from NIST (ACVP,
+FIPS 204) and 180 from Wycheproof. All pass. This is our own test run, not a NIST certification.
 
 ## Gas
 

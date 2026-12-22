@@ -65,10 +65,20 @@ would cost more gas.
 
 ## How the verifier was checked
 
+- **Published vectors.** `MLDSA44Official.t.sol` runs every ML-DSA-44 case that applies to pure
+  ML-DSA from two public sets, copied unchanged at pinned commits by `tools/vectors/official.mjs`:
+  135 from NIST ACVP (45 sigVer, 90 sigGen) and 180 from Wycheproof, which targets known
+  implementation mistakes. All 315 pass, on the raw-key path and, for the 225 message-and-context
+  cases, on the expanded-key path too. The same 225 cases, sent as read-only calls, also give the
+  right answer on the verifier deployed on QMS Testnet. The pre-hash (HashML-DSA) groups are
+  skipped, because the contract does not implement that variant. This is our own test run, not a
+  NIST validation or certificate.
+- **Do these vectors have teeth?** Five bugs were planted, one at a time: each bound on `z` off by
+  one, a repeated hint accepted, non-zero hint padding accepted, and a rounding boundary moved by
+  one. The published vectors caught all five. The cross-implementation vectors below caught none.
 - **Cross-implementation vectors.** Signatures and keys from `@noble/post-quantum` (an
-  independent, audited TypeScript implementation) across many messages and context strings. They
-  include accepting cases and rejected ones (`test_AllVectors`). We did not run the NIST ACVP
-  vectors; that is listed under future work.
+  independent TypeScript implementation) across many messages. They include accepting cases and
+  rejected ones (`test_AllVectors`).
 - **Fuzzing.** Random bit flips anywhere in the signature or the expanded key are rejected.
 - **Primitives.** Keccak-f[1600] is checked against the EVM's own `KECCAK256` opcode with fuzzed
   inputs. SHAKE128 and SHAKE256 are checked against `@noble/hashes` at the edges of the block

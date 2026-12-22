@@ -65,7 +65,8 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
 
 1. **ML-DSA-44 verification in Solidity** (FIPS 204, pure mode with context strings). It
    includes SHAKE128/256 and Keccak-f[1600] in Yul, the NTT and all the encoding checks, and is
-   tested against `@noble/post-quantum` vectors and with fuzzing. An expanded-key mode reduces
+   tested with fuzzing and against the published ML-DSA-44 vectors: 135 from NIST ACVP and 180 from
+   Wycheproof, all passing. An expanded-key mode reduces
    a verification from 15.5M to 4.36M gas.
 2. **HybridOracle.** Price batches need both an ECDSA and an ML-DSA-44 signature from a threshold
    of registered signers. It has replay and staleness protection and a circuit breaker that
@@ -105,7 +106,7 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
      browser.
 
 Quality:
-- 113 Foundry tests (unit, fuzz, invariant, end-to-end) and 14 service tests, including the whole
+- 115 Foundry tests (unit, fuzz, invariant, end-to-end) and 14 service tests, including the whole
   stack on a devnet.
 - Two invariant suites drive thousands of random action sequences. They check solvency, that no
   unsafe position can be opened, that only unsafe vaults are liquidated, that nothing adds risk
@@ -145,7 +146,7 @@ Quality:
 | Month 1 | 3-of-5 independent oracle signers; agent proposals published daily; Keccak/SHAKE gas optimization; first outside users through Cohort I teams |
 | Month 2 | The QMS token as collateral; a bridged stablecoin in the PSM; Dutch-auction liquidations; peg data dashboards |
 | Month 3 | Hybrid-signed ERC-4337 account that holds and repays qUSD; integrations with Cohort I teams |
-| Pre-mainnet | External audit, NIST ACVP vectors, HSM-backed signers, bug bounty |
+| Pre-mainnet | External audit, HSM-backed signers, bug bounty |
 
 ## Team
 
