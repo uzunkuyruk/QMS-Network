@@ -53,7 +53,7 @@ stablecoin's real attack surface is above consensus, in two kinds of signed mess
 - the **price** that decides who gets liquidated;
 - the **governance** action that changes the risk parameters.
 
-On every chain today these are signed with ECDSA alone. A quantum adversary would not need to
+Today these are usually signed with ECDSA alone. A quantum adversary would not need to
 break QMS's finality: it could forge one oracle update or one admin signature and drain the
 system. A post-quantum chain needs post-quantum application primitives, and stablecoins are
 where those messages carry the most value.
@@ -66,8 +66,7 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
 1. **ML-DSA-44 verification in Solidity** (FIPS 204, pure mode with context strings). It
    includes SHAKE128/256 and Keccak-f[1600] in Yul, the NTT and all the encoding checks, and is
    tested against `@noble/post-quantum` vectors and with fuzzing. An expanded-key mode reduces
-   a verification from 15.5M to 4.36M gas. We know of no other ML-DSA verifier written in
-   Solidity for a post-quantum chain.
+   a verification from 15.5M to 4.36M gas.
 2. **HybridOracle.** Price batches need both an ECDSA and an ML-DSA-44 signature from a threshold
    of registered signers. It has replay and staleness protection and a circuit breaker that
    freezes a feed on moves above 10% until a later batch confirms them. It fails closed.
@@ -88,9 +87,10 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
    - Risk-reducing changes wait 1 h and risk-increasing ones 24 h; admin changes wait 48 h.
    - The policy is checked again at execution.
 6. **AI risk agent.** A deterministic model computes the numbers: EWMA volatility, VaR and
-   expected shortfall, crash scenarios. Claude reviews the report and explains it for the
-   council, but cannot change a number. Every proposal commits the report's hash on-chain, and
-   the council CLI refuses a report that does not match.
+   expected shortfall, crash scenarios. An optional language-model review explains the report to
+   the council and cannot change a number; it is built but not yet switched on for the testnet
+   deployment. Every proposal commits the report's hash on-chain, and the council CLI refuses a
+   report that does not match.
 7. **Services and app.**
    - Services: an oracle signer (median of 4 exchanges, ETH and BTC), a keeper that liquidates
      with the stability pool, arbitrages the market back to $1 (buy and redeem below the peg,
@@ -117,8 +117,8 @@ Quality:
 
 ## Why QMS
 
-- QMS is the only chain whose finality is already hybrid post-quantum. qUSD extends the same
-  hybrid design to the messages a stablecoin depends on.
+- QMS's finality is already hybrid post-quantum. qUSD extends the same hybrid design to the
+  messages a stablecoin depends on.
 - It is EVM-compatible (Osaka), so the stablecoin can be used by the lending, payments and wallet
   teams of Cohort I from day one.
 - QMS's own use of ML-DSA-44 means the ecosystem will already have the key tooling and HSM
