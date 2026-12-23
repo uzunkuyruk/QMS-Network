@@ -80,6 +80,7 @@ em { font-style: normal; color: var(--violet); }
 .btn.ghost:hover { border-color: var(--violet); background: var(--violet-50); }
 .btn.wide { width: 100%; padding: 17px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+body.busy :is(#go, #d-go, #faucet, #faucet-usdc, #cash, #st-4:not(.done) #st-weth) { opacity: .45; pointer-events: none; }
 #connect { padding: 12px 18px; }
 
 /* hero */

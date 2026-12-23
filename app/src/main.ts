@@ -82,10 +82,29 @@ function rd<T>(address: Address, abi: Abi, functionName: string, args: readonly 
 }
 
 /** The custom error name when a call reverts, else viem's short message. */
+/** What the contracts' errors mean for the person who sees them. */
+const REVERTS: Record<string, string> = {
+  DustDebt: 'the debt would be under the minimum. Use a larger amount, or repay all of it.',
+  Unsafe: 'the collateral ratio would be under the minimum. Use a smaller amount or deposit more collateral.',
+  InsufficientCollateral: 'the vault does not hold that much collateral.',
+  ERC20InsufficientBalance: 'your wallet does not hold that much.',
+  DebtCeilingExceeded: 'this collateral has reached its debt ceiling.',
+  MintingPaused: 'new debt is paused for this collateral.',
+  PsmCeilingExceeded: 'the peg module has reached its ceiling.',
+  NotRedeemable: 'that vault cannot be redeemed against right now.',
+  Slippage: 'the price moved. Try again.',
+  IsShutdown: 'the system is shut down.',
+};
+
 function errText(e: unknown) {
   if (e instanceof BaseError) {
     const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
-    if (rev?.data?.errorName) return `reverted with ${rev.data.errorName}`;
+    const name = rev?.data?.errorName;
+    if (name === 'TooSoon') {
+      const at = new Date(Number(rev!.data!.args![0]) * 1000);
+      return `you have already claimed today. Next claim: ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`;
+    }
+    if (name) return REVERTS[name] ?? `reverted with ${name}`;
     return e.shortMessage;
   }
   return String((e as Error)?.message ?? e).split('\n')[0];
@@ -124,6 +143,7 @@ type Coll = Awaited<ReturnType<typeof readCollateral>>;
 const colls = new Map<Address, Coll>();
 let coll: Coll | undefined; // the selected asset's
 let pos = { coll: 0n, debt: 0n, bal: 0n, qusd: 0n };
+let posReady = false; // pos holds this wallet's numbers for the selected asset
 
 // system-wide
 const sys = {
@@ -433,6 +453,7 @@ async function loadVault() {
   ]);
   if (a !== A()) return; // the user switched collateral meanwhile
   pos = { coll: c, debt, bal, qusd };
+  posReady = true;
   renderVault();
 }
 
@@ -472,11 +493,41 @@ function amountOf(id: string, dec: number): bigint | undefined {
   }
 }
 
+/** Why the selected action cannot work with this amount, in words, or undefined if it can. */
+function problem(a = 0n): string | undefined {
+  if (!me || !coll || !posReady) return undefined;
+  const { sym, dec } = A();
+  const least = `${num(coll.minDebt, 0)} qUSD`;
+  if (op === 'deposit') {
+    if (!pos.bal) return `Your wallet has no ${sym} yet. Get some free with the button below.`;
+    if (a > pos.bal) return `Your wallet holds ${fmtU(pos.bal, dec, 4)} ${sym}.`;
+  } else if (op === 'borrow') {
+    if (!pos.coll) return `Deposit ${sym} first. Then you can borrow qUSD against it.`;
+    if (a && pos.debt + a < coll.minDebt) return `The minimum debt is ${least}.`;
+  } else if (op === 'repay') {
+    if (!pos.debt) return 'This vault has no debt.';
+    if (a > pos.qusd) return `Your wallet holds ${num(pos.qusd)} qUSD.`;
+    if (a && a < pos.debt && pos.debt - a < coll.minDebt) return `Repay all of it, or leave at least ${least} of debt.`;
+  } else {
+    if (!pos.coll) return `This vault holds no ${sym}.`;
+    if (a > pos.coll) return `This vault holds ${fmtU(pos.coll, dec, 4)} ${sym}.`;
+  }
+  return undefined;
+}
+
 function renderPreview() {
   const el = $('preview');
   const a = amountOf('amount', unitDec());
   if (!me || !coll) return void (el.textContent = me ? '' : 'Connect a wallet to open a vault. Test tokens are free.');
-  if (a === undefined || a === 0n) return void (el.textContent = 'Enter an amount to preview the new ratio.');
+  const why = problem(a);
+  $<HTMLButtonElement>('go').disabled = guarded || !!why;
+  if (why) return void (el.innerHTML = `<span class="bad">${why}</span>`);
+  if (!a) {
+    el.textContent = op === 'borrow' && posReady
+      ? `You can borrow up to ${num(maxBorrow(pos.coll, pos.debt))} qUSD.${pos.debt ? '' : ` The minimum is ${num(coll.minDebt, 0)}.`}`
+      : 'Enter an amount to preview the new ratio.';
+    return;
+  }
   let { coll: c, debt: d } = pos;
   if (op === 'deposit') c += a;
   if (op === 'withdraw') c = c > a ? c - a : 0n;
@@ -485,8 +536,11 @@ function renderPreview() {
   const before = pos.debt ? pct(ratioOf(pos.coll, pos.debt)) : '—';
   const after = d ? ratioOf(c, d) : 0n;
   const tooLow = (op === 'borrow' || op === 'withdraw') && d > 0n && after < BigInt(coll.minCollateralRatioBps);
-  el.innerHTML = `Collateral ratio <b>${before}</b> → <b class="${tooLow ? 'bad' : ''}">${d ? pct(after) : 'no debt'}</b>${tooLow ? ` <span class="bad">· below the ${pct(coll.minCollateralRatioBps)} minimum, this would revert</span>` : ''}`;
+  if (tooLow) $<HTMLButtonElement>('go').disabled = true;
+  el.innerHTML = `Collateral ratio <b>${before}</b> → <b class="${tooLow ? 'bad' : ''}">${d ? pct(after) : 'no debt'}</b>${tooLow ? ` <span class="bad">· below the ${pct(coll.minCollateralRatioBps)} minimum. Use a smaller amount.</span>` : ''}`;
 }
+
+let guarded = false; // borrowing or withdrawing is paused, see #guard
 
 function renderGuard() {
   const g = $('guard');
@@ -502,7 +556,8 @@ function renderGuard() {
         ? `The ${A().sym} price is frozen until a second signed price confirms a large move. Deposits and repayments still work.`
         : `No fresh signed ${A().sym} price, so the protocol fails closed: borrowing and withdrawing from a vault with debt are paused. Deposits and repayments still work.`;
   const go = $<HTMLButtonElement>('go');
-  go.disabled = !!me && blocked;
+  guarded = !!me && blocked;
+  go.disabled = guarded || !!problem(amountOf('amount', unitDec()));
   go.textContent = me ? op : 'Connect wallet';
 }
 
@@ -521,6 +576,7 @@ function selectAsset(i: number) {
   for (const b of $('assets').querySelectorAll('button')) b.classList.toggle('on', Number(b.dataset.i) === i);
   coll = colls.get(a.token);
   pos = { coll: 0n, debt: 0n, bal: 0n, qusd: pos.qusd };
+  posReady = false;
   $('faucet').textContent = `Get ${fmtU(a.drip, a.dec, 0) === '0' ? fmtU(a.drip, a.dec, 2) : fmtU(a.drip, a.dec, 0)} test ${a.sym}`;
   renderParams();
   selectOp(op);
@@ -548,12 +604,13 @@ function fillMax() {
 async function act() {
   if (!wallet || !me) return connect();
   const amount = amountOf('amount', unitDec());
-  if (!amount) return;
+  if (!amount || problem(amount)) return;
   const a = A();
   const E = dep.VaultEngine;
   if (op === 'deposit') {
     if (!(await allow(a.token, a.sym, E, amount, 'status'))) return;
-    await send('Deposit', () => write(E, VaultEngineAbi, 'deposit', [a.token, amount, me]));
+    const ok = await send('Deposit', () => write(E, VaultEngineAbi, 'deposit', [a.token, amount, me]));
+    if (ok && a === A() && op === 'deposit' && !pos.debt) selectOp('borrow'); // the next step for a new vault
   } else if (op === 'borrow') {
     await send('Borrow', () => write(E, VaultEngineAbi, 'borrow', [a.token, amount, me]));
   } else if (op === 'repay') {
@@ -917,6 +974,20 @@ async function allow(token: Address, sym: string, spender: Address, amount: bigi
   return a >= amount || send(`Approve ${sym}`, () => write(token, TestTokenAbi, 'approve', [spender, maxUint256]), statusId);
 }
 
+/** Runs one action at a time, so a second click cannot send the same transaction twice. */
+let busy = false;
+async function once(fn: () => Promise<unknown>) {
+  if (busy) return;
+  busy = true;
+  document.body.classList.add('busy');
+  try {
+    await fn();
+  } finally {
+    busy = false;
+    document.body.classList.remove('busy');
+  }
+}
+
 async function send(label: string, fn: () => Promise<Hex>, statusId = 'status') {
   const s = $(statusId);
   try {
@@ -997,8 +1068,10 @@ async function getWeth() {
   if ($('st-4').classList.contains('done')) return void $('vault').scrollIntoView({ behavior: 'smooth' });
   if (!wallet || !me) return void connect();
   selectAsset(0);
-  await send('Get 10 tWETH', () => write(dep.TestWETH, TestTokenAbi, 'faucet', []), 'st-status');
-  void renderStart();
+  await once(async () => {
+    await send('Get 10 tWETH', () => write(dep.TestWETH, TestTokenAbi, 'faucet', []), 'st-status');
+    await renderStart();
+  });
 }
 
 async function loadActivityPanel() {
@@ -1036,18 +1109,18 @@ async function main() {
   $('connect').onclick = () => void connect();
   $('faucet').onclick = () => {
     if (!wallet || !me) return void connect();
-    void send('Faucet', () => write(A().token, TestTokenAbi, 'faucet', []));
+    void once(() => send('Faucet', () => write(A().token, TestTokenAbi, 'faucet', [])));
   };
   $('faucet-usdc').onclick = () => {
     if (!wallet || !me) return void connect();
-    if (dep.TestUSDC) void send('Faucet', () => write(dep.TestUSDC!, TestTokenAbi, 'faucet', []), 'd-status');
+    if (dep.TestUSDC) void once(() => send('Faucet', () => write(dep.TestUSDC!, TestTokenAbi, 'faucet', []), 'd-status'));
   };
   $('addtoken').onclick = () => void addToken();
   $('st-connect').onclick = () => void (me ? undefined : connect());
   $('st-net').onclick = () => void addNetwork();
   $('st-weth').onclick = () => void getWeth();
   $('st-faucet').addEventListener('click', () => setTimeout(() => void renderStart(), 15_000));
-  $('cash').onclick = () => void cashOut();
+  $('cash').onclick = () => void once(cashOut);
   $('max').onclick = fillMax;
   $('d-max').onclick = deskMax;
   $('amount').oninput = renderPreview;
@@ -1057,11 +1130,11 @@ async function main() {
   for (const b of $('dmodes').querySelectorAll('button')) b.onclick = () => selectMode(Number(b.dataset.m));
   $<HTMLFormElement>('act').onsubmit = (e) => {
     e.preventDefault();
-    void act();
+    void once(act);
   };
   $<HTMLFormElement>('dact').onsubmit = (e) => {
     e.preventDefault();
-    void deskAct();
+    void once(deskAct);
   };
   selectAsset(0);
   selectTab('save');
