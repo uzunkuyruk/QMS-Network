@@ -1,0 +1,25 @@
+name: Report a problem
+description: Something on the site or in the contracts does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw. Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: tx
+    attributes:
+      label: Transaction
+      description: If there was one, its hash or QMS Scan link.
+      placeholder: 0x…
+  - type: input
+    id: wallet
+    attributes:
+      label: Wallet and browser
+      placeholder: Rabby in Chrome on Windows
+  - type: markdown
+    attributes:
+      value: Never post a private key or a seed phrase, not even one for a testnet.

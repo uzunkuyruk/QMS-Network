@@ -8,7 +8,7 @@
  * Needs `scripts/devnet.sh` to have run. Runs inside an anvil snapshot and reverts it.
  */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createPublicClient, createWalletClient, http, maxUint256, parseEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -92,6 +92,12 @@ describe.skipIf(!up)('qUSD lifecycle on the local devnet', () => {
     const council = { COUNCIL_ECDSA_KEY: DEV.council, COUNCIL_MLDSA_SEED: DEV.councilSeed };
     const show = cli('src/council/main.ts', ['show', id], council);
     expect(show).toMatch(/hash MATCHES/);
+    // A report changed after the proposal stops the approval before anything is signed.
+    const file = show.match(/report (?:file:)?(\S+)/)![1]!;
+    const original = readFileSync(file, 'utf8');
+    writeFileSync(file, original.replace('16000', '16001'));
+    expect(() => cli('src/council/main.ts', ['approve', id], council)).toThrow(/DOES NOT MATCH/);
+    writeFileSync(file, original);
     expect(cli('src/council/main.ts', ['approve', id], council)).toMatch(/approve: success/);
     expect(() => cli('src/council/main.ts', ['execute', id], council)).toThrow(); // timelocked
     await warp(3601);

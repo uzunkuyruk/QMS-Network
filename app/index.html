@@ -9,7 +9,20 @@
     <title>qUSD · the post-quantum stablecoin on QMS</title>
     <link rel="icon" href="./brand/qusd-logo.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./brand/qusd-icon.png" />
-    <meta property="og:image" content="https://qms-network-eight.vercel.app/brand/qusd-lockup.png" />
+    <link rel="canonical" href="https://qms-network-eight.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="qUSD" />
+    <meta property="og:url" content="https://qms-network-eight.vercel.app/" />
+    <meta property="og:title" content="qUSD: a post-quantum stablecoin on QMS" />
+    <meta property="og:description" content="Borrow qUSD against test ETH or BTC. Every price and every governance approval is signed with ECDSA and ML-DSA-44, and the contracts check both." />
+    <meta property="og:image" content="https://qms-network-eight.vercel.app/brand/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="qUSD, a post-quantum stablecoin on QMS Testnet" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="qUSD: a post-quantum stablecoin on QMS" />
+    <meta name="twitter:description" content="Borrow qUSD against test ETH or BTC. Every price and every governance approval is signed with ECDSA and ML-DSA-44, and the contracts check both." />
+    <meta name="twitter:image" content="https://qms-network-eight.vercel.app/brand/share.png" />
   </head>
   <body>
     <div class="dark">
@@ -254,7 +267,7 @@
         </div>
         <div class="panel flush">
           <div class="panel-head pad"><span class="mono-label">Recent signed rounds</span><a id="oracle-link" class="tiny" target="_blank" rel="noopener">view contract ↗</a></div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Recent signed rounds">
             <table>
               <thead><tr><th>Round</th><th>Price</th><th>Signed</th><th>Block</th><th>Transaction</th></tr></thead>
               <tbody id="rounds"><tr><td colspan="5" class="dim">Loading history…</td></tr></tbody>
@@ -284,7 +297,7 @@
         </div>
         <div class="panel flush">
           <div class="panel-head pad"><span class="mono-label">Proposals</span><span class="tiny">newest first</span></div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Governance proposals">
             <table>
               <thead><tr><th>#</th><th>Parameter</th><th>Change</th><th>Status</th><th>Takes effect</th><th>Report</th></tr></thead>
               <tbody id="props"><tr><td colspan="6" class="dim">Loading proposals…</td></tr></tbody>
@@ -296,9 +309,9 @@
       <section id="security" class="block wrap">
         <div class="eyebrow">05 · Security</div>
         <h2>Fail-closed <em>by design</em>.</h2>
-        <p class="intro">If the oracle goes quiet or reports a jump that needs confirmation, nothing can add risk. Users can still repay debt and add collateral. Redemptions, the stability pool and liquidations all need a fresh signed price.</p>
+        <p class="intro">If the oracle goes quiet or reports a jump that needs confirmation, nothing can add risk. Users can still repay debt and add collateral. Redemptions and liquidations need a fresh signed price.</p>
         <div class="panel flush">
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Actions allowed in each oracle state">
             <table class="matrix">
               <thead><tr><th>Oracle state</th><th>Deposit</th><th>Repay</th><th>Borrow</th><th>Withdraw</th><th>Liquidate</th></tr></thead>
               <tbody>
@@ -311,7 +324,7 @@
         <div class="cards">
           <div class="card"><span class="mono-label">Hybrid</span><b>Both or nothing</b><p>A signature passes only when ECDSA and ML-DSA-44 both verify. A future quantum computer that breaks ECDSA still cannot forge a price.</p></div>
           <div class="card"><span class="mono-label">Keys</span><b>Hashed on-chain</b><p>Contracts store keccak256 of each expanded 16 KB ML-DSA key. Every signature carries the key, and the contract checks it against that hash.</p></div>
-          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>127 tests. The signature verifier passes 135 published NIST vectors and 180 from Wycheproof, plus fuzzing. Stateful invariants check that the accounting holds, that redemptions never harm vault owners and that savings never create bad debt. Slither runs in CI. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
+          <div class="card"><span class="mono-label">Tests</span><b>Fuzzed and invariant-checked</b><p>146 contract tests. The signature verifier passes 135 published NIST vectors and 180 from Wycheproof, plus fuzzing. Stateful invariants check that the accounting holds, that redemptions never harm vault owners and that savings never create bad debt. Slither runs in CI. <a href="https://github.com/uzunkuyruk/QMS-Network/actions" target="_blank" rel="noopener">CI ↗</a></p></div>
           <div class="card"><span class="mono-label">Status</span><b>Testnet, not audited</b><p>Research software running on QMS Testnet. The threat model and known limitations are in <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">SECURITY.md ↗</a>.</p></div>
         </div>
       </section>
@@ -334,6 +347,8 @@
           <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a>
           <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">Security</a>
           <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/DEPLOY.md" target="_blank" rel="noopener">Run it</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network/blob/main/docs/INTEGRATE.md" target="_blank" rel="noopener">Integrate</a>
+          <a href="https://github.com/uzunkuyruk/QMS-Network/issues/new/choose" target="_blank" rel="noopener">Report a problem</a>
           <a href="https://testnet.qmsscan.io" target="_blank" rel="noopener">QMS Scan</a>
         </div>
       </div>

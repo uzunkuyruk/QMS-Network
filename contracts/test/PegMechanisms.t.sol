@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {TestToken} from "../src/periphery/TestToken.sol";
 import {Test} from "forge-std/Test.sol";
 import {VaultEngine} from "../src/core/VaultEngine.sol";
 import {QUSD} from "../src/core/QUSD.sol";
@@ -442,5 +443,130 @@ contract PegMechanismsTest is Test {
         engine.setParam(address(weth), VaultEngine.Param.RedemptionFee, 100);
         vm.stopPrank();
         assertEq(engine.getParam(address(weth), VaultEngine.Param.RedemptionFee), 100);
+    }
+
+    // ------------------------------------------------------------------ remaining paths
+
+    function test_StabilityPoolReportsBalancesPerAsset() public {
+        assertEq(pool.balancesOf(bob)[0], 0); // empty pool
+        _open(bob, weth, 100e18, 50_000e18);
+        vm.prank(bob);
+        pool.deposit(20_000e18);
+        _open(alice, weth, 1e18, 2_000e18);
+        oracle.set(ETH, 2_500e18);
+        (uint256 repaid, uint256 seized) = pool.liquidate(address(weth), alice);
+        uint256[] memory b = pool.balancesOf(bob);
+        assertEq(b.length, 3); // qUSD, tWETH, tWBTC
+        assertEq(b[0], 20_000e18 - repaid);
+        assertEq(b[1], seized);
+        assertEq(b[2], 0);
+        vm.prank(alice);
+        vm.expectRevert(StabilityPool.NoShares.selector);
+        pool.withdraw(1, alice);
+    }
+
+    function test_SavingsMintAndWithdrawByAmount() public {
+        vm.prank(gov);
+        engine.setParam(address(0), VaultEngine.Param.SavingsRate, SAVE_1PCT);
+        _open(alice, weth, 100e18, 100_000e18);
+        vm.startPrank(alice);
+        uint256 paid = sav.mint(1_000e24, alice); // 18 + 6 decimals of shares
+        assertEq(paid, 1_000e18);
+        vm.warp(block.timestamp + 365 days);
+        assertApproxEqRel(engine.savingsOwed(), 10e18, 1e15);
+        sav.withdraw(1_005e18, alice, alice); // more than was deposited: the interest is real
+        vm.stopPrank();
+        assertApproxEqRel(sav.maxWithdraw(alice), 5e18, 1e16);
+    }
+
+    function test_MarketTakesLiquidityAtItsPriceAndSwapsBothWays() public {
+        _open(alice, weth, 200e18, 200_000e18);
+        ConstantProductPool amm = new ConstantProductPool(qusd, weth, "qUSD-tWETH LP", "qLP");
+        vm.startPrank(alice);
+        qusd.approve(address(amm), type(uint256).max);
+        weth.approve(address(amm), type(uint256).max);
+        amm.addLiquidity(30_000e18, 10e18, 0, alice);
+        // Twice too much ETH is offered: only the pool's ratio is taken.
+        (, uint256 used0, uint256 used1) = amm.addLiquidity(15_000e18, 10e18, 0, alice);
+        assertApproxEqAbs(used0, 15_000e18, 1e6);
+        assertApproxEqAbs(used1, 5e18, 1e3);
+        uint256 k = amm.reserve0() * amm.reserve1();
+        uint256 out = amm.swap(address(weth), 1e18, 0, alice);
+        assertApproxEqRel(out, 2_805e18, 2e15); // 1 ETH into 45,000/15, 0.3% fee
+        assertGe(amm.reserve0() * amm.reserve1(), k);
+        vm.expectRevert(ConstantProductPool.Slippage.selector);
+        amm.swap(address(weth), 1e18, 3_000e18, alice);
+        vm.expectRevert(ConstantProductPool.BadToken.selector);
+        amm.swap(address(wbtc), 1e8, 0, alice);
+        vm.stopPrank();
+    }
+
+    function test_AnyoneCanCoverBadDebt() public {
+        _open(bob, weth, 100e18, 50_000e18);
+        _open(alice, weth, 1e18, 2_000e18);
+        oracle.set(ETH, 1_000e18); // alice's vault is worth half its debt
+        vm.startPrank(bob);
+        engine.liquidate(address(weth), alice, type(uint256).max, bob);
+        uint256 bad = engine.badDebt();
+        assertGt(bad, 1_000e18);
+        engine.recapitalize(100e18);
+        assertEq(engine.badDebt(), bad - 100e18);
+        engine.recapitalize(type(uint256).max); // capped at what is missing
+        assertEq(engine.badDebt(), 0);
+        vm.expectRevert(VaultEngine.ZeroAmount.selector);
+        engine.recapitalize(1e18);
+        vm.stopPrank();
+    }
+
+    function test_FinalPriceFallbackAfterDelay() public {
+        _system();
+        oracle.setBroken(true);
+        vm.prank(gov);
+        engine.shutdown();
+        vm.warp(block.timestamp + engine.PRICE_FALLBACK_DELAY());
+        vm.startPrank(gov);
+        vm.expectRevert(VaultEngine.BadParams.selector);
+        engine.setFinalPrice(address(weth), 0);
+        engine.setFinalPrice(address(weth), 3_000e18);
+        engine.setFinalPrice(address(wbtc), 60_000e18);
+        vm.expectRevert(VaultEngine.AlreadySet.selector);
+        engine.setFinalPrice(address(weth), 1e18);
+        vm.stopPrank();
+        engine.settleVault(address(weth), alice);
+        engine.settleVault(address(weth), carol);
+        vm.expectRevert(VaultEngine.NotSettled.selector);
+        engine.fixCash();
+        engine.settleVault(address(wbtc), bob);
+        engine.fixCash();
+        vm.expectRevert(VaultEngine.AlreadySet.selector);
+        engine.fixCash();
+        vm.expectRevert(VaultEngine.IsShutdown.selector);
+        engine.recapitalize(1);
+    }
+
+    function test_TreasuryMovesOnlyByGovernor() public {
+        vm.expectRevert(VaultEngine.OnlyGovernor.selector);
+        engine.setTreasury(alice);
+        vm.startPrank(gov);
+        vm.expectRevert(VaultEngine.BadParams.selector);
+        engine.setTreasury(address(0));
+        engine.setTreasury(alice);
+        vm.expectRevert(VaultEngine.CollateralExists.selector);
+        engine.addCollateral(address(weth), ETH, 15_000, 13_000, 1_000, 50, 1e18, 1e18, FEE_2PCT);
+        vm.stopPrank();
+        assertEq(engine.treasury(), alice);
+    }
+
+    function test_FaucetOncePerDay() public {
+        TestToken t = new TestToken("Test BTC", "tWBTC", 8, 1e7);
+        vm.startPrank(alice);
+        t.faucet();
+        assertEq(t.balanceOf(alice), 1e7);
+        vm.expectRevert(abi.encodeWithSelector(TestToken.TooSoon.selector, block.timestamp + 1 days));
+        t.faucet();
+        vm.warp(block.timestamp + 1 days);
+        t.faucet();
+        assertEq(t.balanceOf(alice), 2e7);
+        vm.stopPrank();
     }
 }

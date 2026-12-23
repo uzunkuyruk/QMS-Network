@@ -75,7 +75,8 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
    fee accumulator, liquidations with a close factor and a fuzz-verified full-close rule, and
    explicit bad-debt and surplus accounting, all covered by invariant tests for solvency.
 4. **Five peg mechanisms**, the toolkit of a mature stablecoin:
-   - **redemption**: burn qUSD for $1 of collateral from the riskiest healthy vault, a hard floor;
+   - **redemption**: burn qUSD for $1 of collateral, minus a 0.5% fee, against any healthy vault (the
+     app and the keeper pick the riskiest one), a hard floor;
    - a **peg stability module**: 1:1 swaps with a stable asset, up to a governed ceiling;
    - a **savings rate** (sqUSD, ERC-4626), paid only from collected fees, so it can never create
      bad debt;
@@ -90,8 +91,8 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
 6. **AI risk agent.** A deterministic model computes the numbers: EWMA volatility, VaR and
    expected shortfall, crash scenarios. An optional language-model review explains the report to
    the council and cannot change a number; it is built but not yet switched on for the testnet
-   deployment. Every proposal commits the report's hash on-chain, and the council CLI refuses a
-   report that does not match.
+   deployment. Every proposal commits the report's hash on-chain, and the council CLI does not
+   sign if the report does not match.
 7. **Services and app.**
    - Services: an oracle signer (median of 4 exchanges, ETH and BTC), a keeper that liquidates
      with the stability pool, arbitrages the market back to $1 (buy and redeem below the peg,
@@ -106,7 +107,7 @@ irregularly. AI can do the analysis continuously, but nobody should let a model 
      browser.
 
 Quality:
-- 127 Foundry tests (unit, fuzz, invariant, end-to-end) and 18 service tests, including the whole
+- 146 Foundry tests (unit, fuzz, invariant, end-to-end) and 18 service tests, including the whole
   stack on a devnet.
 - Two invariant suites drive thousands of random action sequences. They check solvency, that no
   unsafe position can be opened, that only unsafe vaults are liquidated, that nothing adds risk

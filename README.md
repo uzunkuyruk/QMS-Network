@@ -10,6 +10,9 @@ post-quantum standard), and the contracts verify both on-chain.
 
 **[Open the app](https://qms-network-eight.vercel.app/)** · [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOY.md)
 
+**[Check it yourself](docs/CHECK.md)**: try to cheat the live oracle, in a few minutes and without a wallet ·
+**[Build with qUSD](docs/INTEGRATE.md)**: use the token, the prices or the ML-DSA-44 verifier in your contracts
+
 ![The qUSD app on QMS Testnet](docs/screenshot-testnet.png)
 
 ## How it works
@@ -76,7 +79,7 @@ services/    Oracle signer, keeper, risk agent and council CLI (TypeScript)
 app/         Web app (Vite, viem)
 tools/       Code and test vector generators
 scripts/     Local devnet
-docs/        Architecture, security, deployment
+docs/        Architecture, security, deployment, integration
 ```
 
 ## Run it locally
@@ -102,7 +105,7 @@ npm run dev                         # http://localhost:5173/?net=local
 Run the tests:
 
 ```bash
-(cd contracts && forge test)        # 127 tests: unit, fuzz, invariant, end-to-end
+(cd contracts && forge test)        # 146 tests: unit, fuzz, invariant, end-to-end
 (cd services && npm test)           # 18 tests, 4 of them against scripts/devnet.sh
 ```
 

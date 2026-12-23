@@ -297,4 +297,33 @@ contract HybridOracleTest is HybridSigner {
         assertEq(oracle.signerCount(), 1);
         assertEq(oracle.signer(0).ecdsa, bob.ecdsa);
     }
+
+    function test_MaxBatchAgeIsBounded() public {
+        vm.expectRevert(HybridOracle.BadConfig.selector);
+        oracle.setMaxBatchAge(0);
+        vm.expectRevert(HybridOracle.BadConfig.selector);
+        oracle.setMaxBatchAge(1 hours + 1);
+        oracle.setMaxBatchAge(60);
+        HybridOracle.Batch memory b = _batch(ETH, 3_000e18);
+        b.timestamp = uint64(block.timestamp - 61);
+        (uint256[] memory ids, HybridAuth.Sig[] memory sigs) = _signAs(b, alice, 0);
+        vm.expectRevert(HybridOracle.BatchTooOld.selector);
+        oracle.submit(b, ids, sigs);
+    }
+
+    function test_FeedConfigIsBounded() public {
+        vm.expectRevert(HybridOracle.BadConfig.selector);
+        oracle.configureFeed(ETH, 0, 1_000, 5 minutes);
+        vm.expectRevert(HybridOracle.BadConfig.selector);
+        oracle.configureFeed(ETH, 1 hours, 5_001, 5 minutes);
+        vm.expectRevert(HybridOracle.BadConfig.selector);
+        oracle.configureFeed(ETH, 1 hours, 1_000, 1 days + 1);
+    }
+
+    /// @dev Known limitation (docs/SECURITY.md): the contract does not stop the council from
+    ///      registering one key twice, which would let one signer count twice.
+    function test_KnownLimit_SameKeyCanBeRegisteredTwice() public {
+        uint256 again = oracle.addSigner(alice.ecdsa, alice.pk);
+        assertEq(oracle.signer(again).ekHash, oracle.signer(0).ekHash);
+    }
 }

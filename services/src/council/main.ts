@@ -3,7 +3,9 @@
  *
  *   council list                 proposals and their state
  *   council show <id>            the agent's report, checked against its on-chain hash
- *   council approve <id>         hybrid-sign (ECDSA + ML-DSA-44) and start the timelock
+ *   council approve <id>         hybrid-sign (ECDSA + ML-DSA-44) and start the timelock; refuses a
+ *                                report that does not match its hash, or a proposal that QMS has
+ *                                not finalized yet
  *   council cancel <id>          veto
  *   council execute <id>         apply an approved change after its timelock (anyone)
  *   council pause [token]        stop new borrowing immediately (emergency allowlist)
@@ -40,7 +42,7 @@ const dep = loadDeployment();
 const [cmd, arg] = process.argv.slice(2);
 const council = () => new HybridKey(envHex('COUNCIL_ECDSA_KEY'), envHex('COUNCIL_MLDSA_SEED'));
 const relayer = process.env.RELAYER_KEY ? privateKeyToAccount(process.env.RELAYER_KEY as Hex) : undefined;
-const { pub, wallet } = clients(relayer ?? (process.env.COUNCIL_ECDSA_KEY ? privateKeyToAccount(envHex('COUNCIL_ECDSA_KEY')) : undefined));
+const { pub, wallet, chain } = clients(relayer ?? (process.env.COUNCIL_ECDSA_KEY ? privateKeyToAccount(envHex('COUNCIL_ECDSA_KEY')) : undefined));
 const gov = { address: dep.RiskGovernor, abi: RiskGovernorAbi } as const;
 
 async function councilSig(action: number, payload: Hex) {
@@ -80,6 +82,37 @@ async function loadReport(uri: string): Promise<string> {
   return r.text();
 }
 
+/** The agent's report for a proposal, or an error if it is not the one committed on-chain. */
+async function checkedReport(id: bigint, reportHash: Hex) {
+  const uri = await reportUri(id);
+  if (!uri) throw new Error('no report URI on-chain');
+  const body = await loadReport(uri);
+  const ok = keccak256(toBytes(body)) === reportHash;
+  console.log(`report ${uri}\nhash ${ok ? 'MATCHES' : 'DOES NOT MATCH'} the on-chain commitment ${reportHash}`);
+  if (!ok) {
+    console.error('The report DOES NOT MATCH its hash on-chain. Do not approve this proposal.');
+    process.exit(2);
+  }
+  return JSON.parse(body);
+}
+
+/**
+ * The council signs a proposal's number, not its content, so the content behind the number must be
+ * final first: a reorg could otherwise put another proposal under the same number. QMS finality
+ * takes about 20 seconds.
+ */
+async function waitUntilFinal(id: bigint) {
+  if (chain.rpcUrls.default.http[0]!.includes('127.0.0.1')) return; // a local devnet has no finality
+  const same = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
+  const now = await pub.readContract({ ...gov, functionName: 'proposal', args: [id] });
+  for (let i = 0; i < 24; i++) {
+    const final = await pub.readContract({ ...gov, functionName: 'proposal', args: [id], blockTag: 'finalized' }).catch(() => undefined);
+    if (final && same(final) === same(now)) return console.log(`proposal #${id} is final on QMS`);
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  throw new Error(`proposal #${id} is not final after two minutes; not signing`);
+}
+
 switch (cmd) {
   case 'list': {
     const n = await pub.readContract({ ...gov, functionName: 'proposalCount' });
@@ -94,13 +127,7 @@ switch (cmd) {
     const id = BigInt(arg!);
     const p = await pub.readContract({ ...gov, functionName: 'proposal', args: [id] });
     console.log(`#${id} ${STATUS[p.status]}: ${PARAMS[p.param]} -> ${p.value}`);
-    const uri = await reportUri(id);
-    if (!uri) throw new Error('no report URI on-chain');
-    const body = await loadReport(uri);
-    const ok = keccak256(toBytes(body)) === p.reportHash;
-    console.log(`report ${uri}\nhash ${ok ? 'MATCHES' : 'DOES NOT MATCH'} the on-chain commitment ${p.reportHash}`);
-    if (!ok) process.exit(2);
-    const doc = JSON.parse(body);
+    const doc = await checkedReport(id, p.reportHash);
     console.log(`\n${doc.report.summary}`);
     for (const r of doc.report.recommendations) console.log(`- ${r.param}: ${r.current} -> ${r.proposed}. ${r.reason}`);
     if (doc.llm?.review) {
@@ -116,6 +143,11 @@ switch (cmd) {
   case 'approve':
   case 'cancel': {
     const id = BigInt(arg!);
+    if (cmd === 'approve') {
+      const p = await pub.readContract({ ...gov, functionName: 'proposal', args: [id] });
+      await checkedReport(id, p.reportHash);
+      await waitUntilFinal(id);
+    }
     const action = cmd === 'approve' ? ACTION.ApproveProposal : ACTION.CancelProposal;
     const sig = await councilSig(action, pad(toHex(id), { size: 32 }));
     await send(cmd, [id, sig]);

@@ -10,7 +10,9 @@
     "oracle": "tsx src/oracle/main.ts",
     "keeper": "tsx src/keeper/main.ts",
     "agent": "tsx src/agent/main.ts",
-    "council": "tsx src/council/main.ts"
+    "council": "tsx src/council/main.ts",
+    "health": "tsx src/health.ts",
+    "tamper": "tsx src/tamper.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

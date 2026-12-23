@@ -182,6 +182,20 @@ Low findings, not enforced in CI:
    is the safe failure.
 10. **Timestamp trust.** Freshness checks use `block.timestamp`, which validators can skew a
     little. The bounds (60 s future, 300 s age) are wide enough that this does not matter.
+11. **Approval delay follows the direction at approval.** The governor decides between 1 h and 24 h
+    when the council approves. If another approved change to the same parameter runs first, a change
+    approved as risk-reducing can become risk-increasing. The one-day cooldown per parameter still
+    makes it wait at least 24 hours (`test_FlippedDirectionStillWaitsADay`). It would take two
+    council approvals for the same parameter.
+12. **The council signs a proposal's number.** Its content is on-chain under that number, so a reorg
+    between reading and signing could swap it. The council CLI therefore checks the report's hash
+    and waits until QMS has finalized the proposal before it signs. A different client would have to
+    do the same.
+13. **A signer can be registered twice.** `addSigner` does not reject a key that is already
+    registered, and that key would then count twice towards the threshold. Adding a signer is a
+    council action with a 48-hour delay, so it has to be caught in review.
+14. **Stability pool exits are instant.** There is no waiting time, so a depositor can join just
+    before a liquidation and share its bonus, or leave before one that loses money.
 
 ## Fail-closed summary
 
@@ -192,10 +206,11 @@ Low findings, not enforced in CI:
 | Minting paused (guardian) | ✗ | ✓ | ✓ | ✓ | ✓ |
 | After global shutdown | ✗ | ✓ once the vault is settled | ✗ | ✗ (settled at final prices) | ✗ |
 
-Redemptions and stability-pool deposits and withdrawals also need a fresh price. PSM swaps and
-savings do not use prices.
+Redemptions also need a fresh price, and so do stability-pool deposits while the pool holds seized
+collateral. Stability-pool withdrawals, PSM swaps and savings do not use prices.
 
 ## Reporting
 
-This is a testnet research project. Please open a GitHub issue with the label `security`. For
-anything sensitive, ask for a private contact in that issue first instead of posting details.
+This is a testnet research project. Please
+[open an issue](https://github.com/uzunkuyruk/QMS-Network/issues/new/choose). For anything
+sensitive, ask for a private contact in the issue first and leave the details out.

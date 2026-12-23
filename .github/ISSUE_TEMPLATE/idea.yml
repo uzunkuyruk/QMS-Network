@@ -1,0 +1,10 @@
+name: Suggest something
+description: A missing feature, an unclear page, or something you want to build with qUSD.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and what would you use it for?
+    validations:
+      required: true
